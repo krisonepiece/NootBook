@@ -1,0 +1,79 @@
+[
+  {
+    "start": "00:00:05.000",
+    "kind": "phrase",
+    "level": "B1",
+    "text": "Memory overwrite in progress!",
+    "meaning": "記憶覆寫正在進行中",
+    "usage": "常用於科幻情境中表示系統正在執行某種資料覆蓋或更新程序。",
+    "pattern": "[noun] in progress",
+    "example": "System update in progress!",
+    "followingCues": 0
+  },
+  {
+    "start": "00:00:26.500",
+    "kind": "sentence",
+    "level": "B1",
+    "text": "We have to follow our passions.",
+    "meaning": "我們必須追求自己的熱情與興趣。",
+    "usage": "當你想表達人生或職涯應該追隨內心真正的熱愛時使用。",
+    "pattern": "have to follow [possessive] passions",
+    "example": "It is important to follow your passions in life.",
+    "followingCues": 0
+  },
+  {
+    "start": "00:00:51.500",
+    "kind": "phrase",
+    "level": "B1",
+    "text": "Speed it up",
+    "meaning": "加快速度",
+    "usage": "當你希望某人動作更快、更有效率時使用。",
+    "pattern": "speed up [something] / speed it up",
+    "example": "Please speed it up, we are running out of time.",
+    "followingCues": 0
+  },
+  {
+    "start": "00:00:55.500",
+    "kind": "sentence",
+    "level": "B1",
+    "text": "Why don't you just admit that you're freaked out by my robot hand?",
+    "meaning": "你為什麼不乾脆承認你被我的機械手臂嚇壞了？",
+    "usage": "用於質疑對方隱瞞真實感受，特別是感到害怕或恐慌時。",
+    "pattern": "Why don't you just admit that [clause]?",
+    "example": "Why don't you just admit that you made a mistake?",
+    "followingCues": 0
+  },
+  {
+    "start": "00:00:55.500",
+    "kind": "phrase",
+    "level": "B2",
+    "text": "freaked out",
+    "meaning": "嚇壞的、極度恐慌的",
+    "usage": "用來形容某人受到驚嚇、感到不安或情緒失控。",
+    "pattern": "be freaked out by [something]",
+    "example": "She was totally freaked out by the sudden loud noise.",
+    "followingCues": 0
+  },
+  {
+    "start": "00:01:31.500",
+    "kind": "sentence",
+    "level": "A2",
+    "text": "You broke my heart.",
+    "meaning": "你傷了我的心，形容情感上受到極大的傷害。",
+    "usage": "用在表達某人的行為或話語讓你在感情上非常痛苦或失望時。",
+    "pattern": "You broke [noun phrase].",
+    "example": "Your words really broke my heart.",
+    "followingCues": 0
+  },
+  {
+    "start": "00:01:58.500",
+    "kind": "phrase",
+    "level": "B2",
+    "text": "Good ad-lib.",
+    "meaning": "即興發揮得很好。",
+    "usage": "用於稱讚演員、講者或表演者在沒有預先準備的情況下說出或做得很出色的內容。",
+    "pattern": "Good [noun].",
+    "example": "That was a brilliant ad-lib.",
+    "followingCues": 0
+  }
+]

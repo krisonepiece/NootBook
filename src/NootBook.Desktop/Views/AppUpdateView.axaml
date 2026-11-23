@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NootBook.Desktop.Views.AppUpdateView">
+    <Border Classes="studySection">
+        <StackPanel Spacing="12">
+            <TextBlock Text="NootBook" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock x:Name="VersionText" TextWrapping="Wrap" />
+            <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <ProgressBar x:Name="UpdateProgress" IsVisible="False" AutomationProperties.Name="{DynamicResource UiUpdateProgress}" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button x:Name="CheckUpdate" Content="{DynamicResource UiUpdateCheck}" Click="OnCheckUpdate" IsEnabled="False" />
+                <Button x:Name="DownloadUpdate" Content="{DynamicResource UiUpdateDownload}" Click="OnDownloadUpdate"
+                        Classes="accent" IsVisible="False" />
+                <Button x:Name="RestartUpdate" Content="{DynamicResource UiUpdateRestart}" Click="OnRestartUpdate"
+                        Classes="accent" IsVisible="False" />
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

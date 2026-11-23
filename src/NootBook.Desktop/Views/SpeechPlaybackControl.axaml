@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NootBook.Desktop.ViewModels"
+             x:Class="NootBook.Desktop.Views.SpeechPlaybackControl" x:Name="Root"
+             VerticalAlignment="Center">
+    <!-- One speaker button; speech speed comes from the default in Settings › Speech. -->
+    <Button Classes="toolIcon" DataContext="{Binding Model, ElementName=Root}" x:DataType="vm:ISpeechPlaybackModel"
+            Command="{Binding ReadAloudCommand}" CommandParameter="{Binding Text, ElementName=Root}"
+            ToolTip.Tip="{Binding Label, ElementName=Root}" AutomationProperties.Name="{Binding Label, ElementName=Root}">
+        <PathIcon Data="{StaticResource IconSpeech}" />
+    </Button>
+</UserControl>

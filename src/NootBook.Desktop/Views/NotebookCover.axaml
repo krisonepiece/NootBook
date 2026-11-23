@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NootBook.Desktop.Views.NotebookCover">
+    <Border Background="{DynamicResource ShelfIconSurfaceBrush}" ClipToBounds="True" CornerRadius="8">
+        <Grid>
+            <PathIcon x:Name="Fallback" Data="{StaticResource IconNotebook}" Width="44" Height="44"
+                      Foreground="{DynamicResource LibraryNotebookBrush}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Image x:Name="CoverImage" Stretch="Uniform" />
+        </Grid>
+    </Border>
+</UserControl>

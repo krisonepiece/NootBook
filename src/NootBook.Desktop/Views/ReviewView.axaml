@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NootBook.Desktop.ViewModels"
+             xmlns:views="using:NootBook.Desktop.Views"
+             x:Class="NootBook.Desktop.Views.ReviewView" x:DataType="vm:StudyLibraryViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.reviewCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.rating">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="52" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+    </UserControl.Styles>
+    <Grid MaxWidth="820" RowDefinitions="Auto,*" RowSpacing="12">
+        <Border Classes="studySection" Background="{DynamicResource FeatureBrush}" Padding="12,8" IsVisible="{Binding HasReviewCard}">
+            <WrapPanel ItemSpacing="12" LineSpacing="8" IsEnabled="{Binding !IsBusy}">
+                <Button Content="{DynamicResource UiSmallReview}" Command="{Binding SmallReviewCommand}" IsVisible="{Binding HasReviewCard}" />
+                <CheckBox Content="{DynamicResource UiStudyListeningMode}" IsChecked="{Binding Listening}" IsVisible="{Binding HasReviewCard}" />
+            </WrapPanel>
+        </Border>
+        <Grid Grid.Row="1">
+            <Border Classes="reviewCard" IsVisible="{Binding HasReviewCard}">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <StackPanel Margin="24,20,24,0" Spacing="8">
+                        <TextBlock Text="{Binding ReviewRoundProgress}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="{Binding ReviewSummary}" Classes="muted" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="24,20,24,16" Spacing="16">
+                            <TextBlock Text="{Binding ReviewCard.CollectionSourceLabel, FallbackValue=''}" Classes="muted" />
+                            <TextBlock Text="{Binding ReviewPrompt}" FontSize="24" LineHeight="34" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <Button Command="{Binding PlayReviewCommand}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding ReviewCard.HasAudio, FallbackValue=False}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" />
+                                    <TextBlock Text="{DynamicResource UiPlayOriginal}" />
+                                </StackPanel>
+                            </Button>
+                            <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="16" IsVisible="{Binding NeedsReviewAudio}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource UiReviewMissingAudioTitle}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{DynamicResource UiReviewMissingAudioBody}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="14" IsVisible="{Binding ShowReviewRatings}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource UiPracticeReference}" Classes="sectionLabel" />
+                                    <SelectableTextBlock Text="{Binding ReviewAnswer}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+                        <StackPanel Spacing="8">
+                            <Button Content="{DynamicResource UiReviewUseText}" Classes="accent" Command="{Binding UseTextReviewCommand}"
+                                    IsVisible="{Binding NeedsReviewAudio}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Right" MinHeight="36" />
+                            <Button Content="{DynamicResource UiStudyReveal}" Classes="accent" Command="{Binding RevealAnswerCommand}"
+                                    IsVisible="{Binding ShowReviewReveal}" IsEnabled="{Binding CanRevealReview}" HorizontalAlignment="Right" MinWidth="120" MinHeight="36" />
+                            <Grid x:Name="RatingsGrid" ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8"
+                                  IsVisible="{Binding ShowReviewRatings}" IsEnabled="{Binding CanRate}">
+                                <Button Classes="rating" Tag="Again" Click="OnRate"><TextBlock Text="{Binding AgainLabel}" TextWrapping="Wrap" TextAlignment="Center" /></Button>
+                                <Button Grid.Column="1" Classes="rating" Tag="Hard" Click="OnRate"><TextBlock Text="{Binding HardLabel}" TextWrapping="Wrap" TextAlignment="Center" /></Button>
+                                <Button Grid.Column="2" Classes="rating" Tag="Good" Click="OnRate"><TextBlock Text="{Binding GoodLabel}" TextWrapping="Wrap" TextAlignment="Center" /></Button>
+                                <Button Grid.Column="3" Classes="rating" Tag="Easy" Click="OnRate"><TextBlock Text="{Binding EasyLabel}" TextWrapping="Wrap" TextAlignment="Center" /></Button>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+            <Border Classes="reviewCard" IsVisible="{Binding !HasReviewCard}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="28" Spacing="16">
+                            <TextBlock Text="{Binding ReviewEmptyTitle}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ReviewEmptyMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock Text="{Binding ReviewSummary}" Classes="muted" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+                        <WrapPanel ItemSpacing="12" LineSpacing="8" HorizontalAlignment="Right" IsEnabled="{Binding !IsBusy}">
+                            <Button Content="{DynamicResource UiBackToShelf}" Command="{Binding $parent[views:MainWindow].((vm:MainWindowViewModel)DataContext).ShowLibraryCommand}" />
+                            <Button Content="{DynamicResource UiReviewAnotherRound}" Classes="accent" Command="{Binding SmallReviewCommand}" IsVisible="{Binding CanContinueReview}" />
+                        </WrapPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

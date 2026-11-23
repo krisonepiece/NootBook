@@ -1,0 +1,199 @@
+using NootBook.Application.Learning;
+using Microsoft.Data.Sqlite;
+
+namespace NootBook.Package.Sqlite;
+
+public sealed partial class SqliteLearningStore
+{
+    /// <summary>File extension used for new NootBook personal backups.</summary>
+    public const string BackupExtension = ".nootbackup";
+
+    private const int LearningBackupIdentifier = 0x4C534C42;
+    private const string ReviewFields = "id, notebook_id, card_id, reviewed_utc, rating, step, interval_days, version";
+
+    /// <summary>Reads the review history in append order.</summary>
+    public async Task<IReadOnlyList<ReviewEvent>> LoadReviewsAsync(CancellationToken token = default)
+    {
+        await using var connection = await OpenAsync(token);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {ReviewFields} FROM review_event ORDER BY sequence";
+        var events = new List<ReviewEvent>();
+        await using var result = await command.ExecuteReaderAsync(token);
+        while (await result.ReadAsync(token))
+            events.Add(ReadReview(result));
+        return events;
+    }
+
+    /// <summary>Reads legacy pause flags retained for compatibility with existing backups.</summary>
+    public async Task<HashSet<(Guid NotebookId, Guid CardId)>> LoadPausedReviewsAsync(CancellationToken token = default)
+    {
+        await using var db = await OpenAsync(token);
+        await using var command = db.CreateCommand();
+        command.CommandText = "SELECT notebook_id, card_id FROM review_pause";
+        var paused = new HashSet<(Guid, Guid)>();
+        await using var rows = await command.ExecuteReaderAsync(token);
+        while (await rows.ReadAsync(token))
+            paused.Add((Guid.Parse(rows.GetString(0)), Guid.Parse(rows.GetString(1))));
+        return paused;
+    }
+
+    /// <summary>Writes a legacy pause flag for backup compatibility.</summary>
+    public async Task SetReviewPausedAsync(Guid notebook, Guid card, bool paused, CancellationToken token = default)
+    {
+        await using var db = await OpenAsync(token);
+        await using var command = db.CreateCommand();
+        command.CommandText = paused
+            ? "INSERT INTO review_pause (notebook_id, card_id) VALUES ($notebook, $card) ON CONFLICT DO NOTHING"
+            : "DELETE FROM review_pause WHERE notebook_id = $notebook AND card_id = $card";
+        command.Parameters.AddWithValue("$notebook", notebook.ToString("D"));
+        command.Parameters.AddWithValue("$card", card.ToString("D"));
+        await command.ExecuteNonQueryAsync(token);
+    }
+
+    /// <summary>Appends one rating if the card is pinned and the prior event still matches.</summary>
+    public async Task<ReviewEvent> RateAsync(Guid notebook, Guid card, Guid eventId, Guid? expectedPrevious,
+        DateTimeOffset now, ReviewRating rating, CancellationToken token = default)
+    {
+        await using var db = await OpenAsync(token);
+        await using var transaction = db.BeginTransaction();
+        await using var command = db.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$notebook", notebook.ToString("D"));
+        command.Parameters.AddWithValue("$card", card.ToString("D"));
+        command.Parameters.AddWithValue("$id", eventId.ToString("D"));
+        command.CommandText = $"SELECT {ReviewFields} FROM review_event WHERE id = $id AND notebook_id = $notebook AND card_id = $card";
+        await using (var existing = await command.ExecuteReaderAsync(token))
+            if (await existing.ReadAsync(token))
+                return ReadReview(existing);
+
+        command.Parameters.AddWithValue("$scope", CardScope(notebook).ToString("D"));
+        command.CommandText = "SELECT 1 FROM my_pin WHERE scope_id = $scope AND item_id = $card";
+        if (await command.ExecuteScalarAsync(token) is null)
+            throw new InvalidOperationException("The card is no longer in the review collection.");
+
+        command.CommandText = $"SELECT {ReviewFields} FROM review_event WHERE notebook_id = $notebook AND card_id = $card ORDER BY sequence DESC LIMIT 1";
+        ReviewEvent? previous;
+        await using (var rows = await command.ExecuteReaderAsync(token))
+            previous = await rows.ReadAsync(token) ? ReadReview(rows) : null;
+        if (previous?.Id != expectedPrevious)
+            throw new InvalidOperationException("Review position changed. Reload the queue.");
+
+        var review = ReviewScheduler.Record(eventId, notebook, card, now, rating, previous);
+        command.CommandText = $"INSERT INTO review_event ({ReviewFields}) VALUES ($id,$notebook,$card,$utc,$rating,$step,$days,$version)";
+        command.Parameters.AddWithValue("$utc", review.ReviewedUtc.ToUnixTimeMilliseconds());
+        command.Parameters.AddWithValue("$rating", (int)rating);
+        command.Parameters.AddWithValue("$step", review.Step);
+        command.Parameters.AddWithValue("$days", review.IntervalDays);
+        command.Parameters.AddWithValue("$version", review.ScheduleVersion);
+        await command.ExecuteNonQueryAsync(token);
+        await transaction.CommitAsync(token);
+        return review;
+    }
+
+    /// <summary>Copies the private learning database to an independent backup file.</summary>
+    public async Task BackupAsync(string file, CancellationToken token = default)
+    {
+        file = BackupPath(file);
+        var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var source = await OpenAsync(token))
+            await using (var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = temporary, Pooling = false }.ToString()))
+            {
+                await target.OpenAsync(token);
+                source.BackupDatabase(target);
+                await using var marker = target.CreateCommand();
+                marker.CommandText = $"PRAGMA application_id = {LearningBackupIdentifier}";
+                await marker.ExecuteNonQueryAsync(token);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, file, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    /// <summary>Restores the private learning tables atomically from a marked backup.</summary>
+    public async Task RestoreAsync(string file, CancellationToken token = default)
+    {
+        file = BackupPath(file);
+        if (!File.Exists(file))
+            throw new FileNotFoundException("Learning backup not found.", file);
+        await using var db = await OpenAsync(token);
+        await using var command = db.CreateCommand();
+        command.CommandText = "PRAGMA trusted_schema=OFF; ATTACH DATABASE $file AS snapshot;";
+        command.Parameters.AddWithValue("$file", file);
+        await command.ExecuteNonQueryAsync(token);
+        command.CommandText = "PRAGMA snapshot.application_id";
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(token)) != LearningBackupIdentifier)
+            throw new InvalidDataException("Unrecognized learning backup.");
+        command.CommandText = "PRAGMA snapshot.quick_check";
+        if (await command.ExecuteScalarAsync(token) as string != "ok")
+            throw new InvalidDataException("The learning backup failed its integrity check.");
+        command.CommandText = "PRAGMA snapshot.user_version";
+        var version = Convert.ToInt32(await command.ExecuteScalarAsync(token));
+        if (version is < ReviewPauseSchemaVersion or > VideoPracticeSchemaVersion)
+            throw new InvalidDataException("The learning backup format is unsupported.");
+
+        await using var transaction = db.BeginTransaction();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT {ReviewFields} FROM snapshot.review_event";
+        await using (var rows = await command.ExecuteReaderAsync(token))
+            while (await rows.ReadAsync(token))
+                _ = ReadReview(rows);
+        command.CommandText = $"""
+            DELETE FROM learning;
+            INSERT INTO learning SELECT notebook_id, dialogue_id, note FROM snapshot.learning;
+            DELETE FROM my_pin;
+            INSERT INTO my_pin (scope_id, item_id, pinned_utc) SELECT scope_id, item_id, pinned_utc FROM snapshot.my_pin;
+            DELETE FROM review_pause;
+            INSERT INTO review_pause (notebook_id, card_id) SELECT notebook_id, card_id FROM snapshot.review_pause;
+            DELETE FROM video_position;
+            INSERT INTO video_position SELECT notebook_id, source_id, sha256, position_ms FROM snapshot.video_position;
+            DELETE FROM review_event;
+            INSERT INTO review_event (sequence, {ReviewFields}) SELECT sequence, {ReviewFields} FROM snapshot.review_event;
+            """;
+        await command.ExecuteNonQueryAsync(token);
+        command.CommandText = "DELETE FROM practice_round; DELETE FROM practice_attempt; DELETE FROM difficult_dialogue;";
+        await command.ExecuteNonQueryAsync(token);
+        if (version >= PracticeSchemaVersion)
+        {
+            command.CommandText = """
+                INSERT INTO practice_round SELECT slot, state FROM snapshot.practice_round;
+                INSERT INTO practice_attempt SELECT id, result FROM snapshot.practice_attempt;
+                INSERT INTO difficult_dialogue SELECT notebook_id, source_id, dialogue_id, fingerprint FROM snapshot.difficult_dialogue;
+                """;
+            await command.ExecuteNonQueryAsync(token);
+        }
+        command.CommandText = "DELETE FROM notebook_progress;";
+        await command.ExecuteNonQueryAsync(token);
+        if (version >= NotebookProgressSchemaVersion)
+        {
+            command.CommandText = "SELECT notebook_id, dialogue_id FROM snapshot.notebook_progress;";
+            await using (var rows = await command.ExecuteReaderAsync(token))
+                while (await rows.ReadAsync(token))
+                    if (!Guid.TryParseExact(rows.GetString(0), "D", out _) ||
+                        (!rows.IsDBNull(1) && !Guid.TryParseExact(rows.GetString(1), "D", out _)))
+                        throw new InvalidDataException("The learning backup has invalid notebook progress identifiers.");
+            command.CommandText = """
+                INSERT INTO notebook_progress (notebook_id, completed, dialogue_id, studied_utc)
+                SELECT notebook_id, completed, dialogue_id, studied_utc FROM snapshot.notebook_progress;
+                """;
+            await command.ExecuteNonQueryAsync(token);
+        }
+        await RestoreVideoPracticeAsync(command, version, token);
+        await transaction.CommitAsync(token);
+    }
+
+    private string BackupPath(string file)
+    {
+        var target = Path.GetFullPath(file);
+        if (string.Equals(path, target, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetExtension(target), BackupExtension, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"Choose a separate {BackupExtension} backup file.", nameof(file));
+        return target;
+    }
+
+    private static ReviewEvent ReadReview(SqliteDataReader row) => new(Guid.Parse(row.GetString(0)), Guid.Parse(row.GetString(1)),
+        Guid.Parse(row.GetString(2)), DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(3)), (ReviewRating)row.GetInt32(4),
+        row.GetInt32(5), row.GetInt32(6), row.GetInt32(7));
+}

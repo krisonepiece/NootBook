@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\NootBook.Domain\NootBook.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

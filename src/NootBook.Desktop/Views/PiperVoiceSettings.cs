@@ -1,0 +1,203 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using NootBook.Desktop.Services;
+using NootBook.Infrastructure.Media;
+
+namespace NootBook.Desktop.Views;
+
+internal static class PiperVoiceSettings
+{
+    private sealed record VoiceRow(string Id, PiperVoice? CatalogVoice, bool Downloaded, bool Active)
+    {
+        // Piper IDs begin with a locale such as en_US, followed by the speaker and quality.
+        public string? Language => CatalogVoice?.Language ??
+            (Id.IndexOf('-') is > 0 and var separator ? Id[..separator].Replace('_', '-') : null);
+
+        public override string ToString()
+        {
+            var state = UiStrings.Get(Downloaded ? "UiVoiceDownloaded" : "UiVoiceNotDownloaded");
+            var active = Active ? $" · {UiStrings.Get("UiVoiceInUse")}" : "";
+            var size = CatalogVoice is { } voice ? $" · {voice.ModelBytes / 1048576d:F0} MB" : "";
+            return $"{Id} · {state}{active}{size}";
+        }
+    }
+
+    internal static async Task ShowAsync(Window owner)
+    {
+        var settings = new LocalSpeechSettings();
+        using var lifetime = new CancellationTokenSource();
+        using var player = new FfplayAudioPlayer();
+        var allLanguages = UiStrings.Get("UiAllVoiceLanguages");
+        var languages = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = UiStrings.Get("UiChooseLanguage") };
+        AutomationProperties.SetName(languages, UiStrings.Get("UiChooseLanguage"));
+        var voices = new ListBox { Height = 230 };
+        AutomationProperties.SetName(voices, UiStrings.Get("UiChooseVoice"));
+        var installedOnly = new CheckBox { Content = UiStrings.Get("UiShowDownloadedVoices") };
+        var download = new Button { Content = UiStrings.Get("UiDownloadUse") };
+        var preview = new Button { Content = UiStrings.Get("UiListen") };
+        var refresh = new Button { Content = UiStrings.Get("UiReloadVoices") };
+        var manual = new Button { Content = UiStrings.Get("UiManualVoice") };
+        var close = new Button { Content = UiStrings.Get("UiClose") };
+        var progress = new ProgressBar { Minimum = 0, Maximum = 100, IsVisible = false };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        var empty = new TextBlock { Text = UiStrings.Get("UiNoMatchingVoices"), TextWrapping = TextWrapping.Wrap };
+        var dialog = new Window
+        {
+            Title = UiStrings.Get("UiVoiceTitle"), Width = 640, Height = 610, MinHeight = 400,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new ScrollViewer { Content = new StackPanel { Spacing = 12, Margin = new Thickness(20), Children =
+            {
+                new TextBlock { Text = UiStrings.Get("UiVoiceIntro"), TextWrapping = TextWrapping.Wrap },
+                languages, installedOnly, voices, empty, progress, status,
+                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { download, preview, refresh, manual, close } },
+            } } },
+        };
+        PiperVoice[] catalog = [];
+        string[] downloaded = [];
+        SpeechSettings? saved = null;
+        Task operation = Task.CompletedTask;
+        bool busy = false;
+        bool updatingLanguages = false;
+
+        void UpdateActions()
+        {
+            refresh.IsEnabled = manual.IsEnabled = !busy;
+            var selected = voices.SelectedItem as VoiceRow;
+            download.Content = UiStrings.Get(selected?.Downloaded == true ? "UiUseVoice" : "UiDownloadUse");
+            download.IsEnabled = !busy && selected is { Language: not null } && !(selected.Active && selected.Downloaded) &&
+                (selected.Downloaded || selected.CatalogVoice is not null);
+            preview.IsEnabled = !busy && selected?.Downloaded == true;
+        }
+
+        bool IsActive(VoiceRow row)
+        {
+            var model = PiperVoiceCatalog.ModelFile(row.Id);
+            return saved?.Voices?.Any(pair => pair.Key.Equals(row.Language, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(pair.Value?.Trim(), model, StringComparison.OrdinalIgnoreCase)) == true;
+        }
+
+        string LanguageLabel(VoiceRow row) => row.CatalogVoice is { } voice
+            ? $"{voice.LanguageName} ({voice.Language})"
+            : catalog.FirstOrDefault(item => item.Language.Equals(row.Language, StringComparison.OrdinalIgnoreCase)) is { } match
+                ? $"{match.LanguageName} ({match.Language})" : row.Language ?? UiStrings.Get("UiUnknownVoiceLanguage");
+
+        void ShowVoices(string? selectedId = null)
+        {
+            selectedId ??= (voices.SelectedItem as VoiceRow)?.Id;
+            var localIds = downloaded.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var available = catalog.ToDictionary(voice => voice.Id, StringComparer.OrdinalIgnoreCase);
+            var rows = available.Keys.Union(localIds, StringComparer.OrdinalIgnoreCase)
+                .Select(id => new VoiceRow(id, available.GetValueOrDefault(id), localIds.Contains(id), Active: false))
+                .Select(row => row with { Active = IsActive(row) })
+                .ToArray();
+            var language = languages.SelectedItem as string;
+            updatingLanguages = true;
+            var labels = rows.Select(LanguageLabel).Distinct().Order().Prepend(allLanguages).ToArray();
+            languages.ItemsSource = labels;
+            languages.SelectedItem = labels.Contains(language) ? language : allLanguages;
+            updatingLanguages = false;
+            var visible = rows.Where(row => (languages.SelectedIndex == 0 || LanguageLabel(row) == language) &&
+                    (installedOnly.IsChecked != true || row.Downloaded))
+                .OrderByDescending(row => row.Active).ThenByDescending(row => row.Downloaded)
+                .ThenBy(row => row.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+            voices.ItemsSource = visible;
+            voices.SelectedItem = visible.FirstOrDefault(row => row.Id == selectedId) ?? visible.FirstOrDefault();
+            voices.IsVisible = visible.Length > 0;
+            empty.IsVisible = visible.Length == 0;
+            UpdateActions();
+        }
+
+        async Task RunAsync(Func<Task> action)
+        {
+            if (busy)
+                return;
+            busy = true;
+            UpdateActions();
+            try { await action(); }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception exception) { status.Text = string.Format(UiStrings.Get("UiVoiceDownloadFailed"), UiStrings.ErrorDetail(exception)); }
+            finally { busy = false; progress.IsVisible = false; UpdateActions(); }
+        }
+
+        async Task RefreshLocalAsync(string? selectedId = null)
+        {
+            downloaded = PiperVoiceCatalog.ListDownloaded();
+            ShowVoices(selectedId);
+            saved = await settings.LoadAsync(lifetime.Token);
+            ShowVoices(selectedId);
+        }
+
+        Task LoadAsync() => RunAsync(async () =>
+        {
+            await RefreshLocalAsync();
+            status.Text = UiStrings.Get("UiVoiceLoading");
+            try
+            {
+                using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                request.CancelAfter(TimeSpan.FromSeconds(12));
+                catalog = await PiperVoiceCatalog.LoadAsync(request.Token);
+                ShowVoices();
+                status.Text = string.Format(UiStrings.Get("UiVoiceCount"), catalog.Length);
+            }
+            catch (Exception exception) when (!lifetime.IsCancellationRequested)
+            {
+                DesktopDiagnostics.Failure("Could not load the Piper voice catalog.", exception);
+                status.Text = UiStrings.Get("UiVoiceCatalogUnavailable");
+            }
+        });
+
+        languages.SelectionChanged += (_, _) => { if (!updatingLanguages) ShowVoices(); };
+        installedOnly.IsCheckedChanged += (_, _) => ShowVoices();
+        voices.SelectionChanged += (_, _) => UpdateActions();
+        refresh.Click += (_, _) => operation = LoadAsync();
+        close.Click += (_, _) => dialog.Close();
+        manual.Click += (_, _) => operation = RunAsync(async () =>
+        {
+            await MainWindow.ShowManualSpeechSettingsAsync(dialog);
+            await RefreshLocalAsync();
+        });
+        download.Click += (_, _) => operation = RunAsync(async () =>
+        {
+            if (voices.SelectedItem is not VoiceRow { Language: { } language } row)
+                return;
+
+            var model = PiperVoiceCatalog.ModelFile(row.Id);
+            if (!row.Downloaded && row.CatalogVoice is { } voice)
+            {
+                status.Text = string.Format(UiStrings.Get("UiVoiceDownloading"), row.Id);
+                progress.Value = 0;
+                progress.IsVisible = true;
+                model = await PiperVoiceCatalog.InstallAsync(voice, new Progress<double>(value => progress.Value = value), lifetime.Token);
+                downloaded = PiperVoiceCatalog.ListDownloaded();
+                ShowVoices(row.Id);
+            }
+
+            await settings.SelectVoiceAsync(language, model, lifetime.Token);
+            await RefreshLocalAsync(row.Id);
+            status.Text = string.Format(UiStrings.Get("UiVoiceSelected"), row.Id);
+        });
+        preview.Click += (_, _) => operation = RunAsync(async () =>
+        {
+            if (voices.SelectedItem is not VoiceRow { Downloaded: true } row)
+                return;
+            status.Text = UiStrings.Get("UiVoiceSynthesizing");
+            var language = row.Language ?? "en";
+            var samples = new Dictionary<string, string> { ["zh"] = "你好，這是一段語音測試。", ["ja"] = "こんにちは。音声のテストです。",
+                ["fr"] = "Bonjour, ceci est un test.", ["de"] = "Hallo, das ist ein Test.", ["es"] = "Hola, esta es una prueba." };
+            var sample = samples.GetValueOrDefault(language.Split('-')[0], "Hello. This is a voice test.");
+            var path = await settings.PreviewAsync(PiperVoiceCatalog.ModelFile(row.Id), sample, language, lifetime.Token);
+            lifetime.Token.ThrowIfCancellationRequested();
+            player.Play(path);
+            status.Text = string.Format(UiStrings.Get("UiVoicePlaying"), row.Id);
+        });
+        dialog.Opened += (_, _) => operation = LoadAsync();
+        dialog.Closing += (_, _) => lifetime.Cancel();
+        ShowVoices();
+        await dialog.ShowDialog(owner);
+        await operation;
+    }
+}

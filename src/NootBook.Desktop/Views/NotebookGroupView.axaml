@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NootBook.Desktop.ViewModels"
+             xmlns:views="using:NootBook.Desktop.Views"
+             x:Class="NootBook.Desktop.Views.NotebookGroupView"
+             x:DataType="vm:NotebookGroupViewModel">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                <Button Classes="toolIcon" VerticalAlignment="Center"
+                        Command="{Binding $parent[views:MainWindow].((vm:MainWindowViewModel)DataContext).ShowLibraryCommand}"
+                        ToolTip.Tip="{DynamicResource UiBackToShelf}" AutomationProperties.Name="{DynamicResource UiBackToShelf}">
+                    <PathIcon Data="{StaticResource IconBack}" />
+                </Button>
+                <TextBlock Grid.Column="1" x:Name="GroupHeading" Text="{Binding Title}" Classes="pageTitle"
+                           Focusable="True" IsTabStop="False" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="toolIcon" Click="OnRenameGroup" VerticalAlignment="Center"
+                        ToolTip.Tip="{DynamicResource UiMediaRenameGroup}" AutomationProperties.Name="{DynamicResource UiMediaRenameGroup}">
+                    <PathIcon Data="{StaticResource IconEdit}" />
+                </Button>
+                <Button Grid.Column="3" Classes="toolIcon" Click="OnGroupCoverActions" VerticalAlignment="Center"
+                        ToolTip.Tip="{DynamicResource UiGroupCover}" AutomationProperties.Name="{DynamicResource UiGroupCover}">
+                    <PathIcon Data="{StaticResource IconImage}" />
+                </Button>
+            </Grid>
+            <Border Classes="studySection" Background="{DynamicResource FeatureBrush}" Padding="12">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                    <views:NotebookCover Width="64" Height="96" Path="{Binding CoverPath}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                        <TextBlock Text="{Binding ProgressLabel}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ResumeLabel}" Classes="pageDescription"
+                                   IsVisible="{Binding ResumeLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <Button Classes="accent" HorizontalAlignment="Left" Command="{Binding ResumeCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" />
+                                <TextBlock Text="{DynamicResource UiMediaContinueGroup}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DockPanel LastChildFill="False">
+                <WrapPanel DockPanel.Dock="Right" ItemSpacing="8" LineSpacing="8" Margin="12,0,0,0">
+                    <Button Content="{DynamicResource UiSeriesBatchImport}" Click="OnBatchImport" IsVisible="{Binding IsSeries}" />
+                    <Button Content="{Binding AddLabel}" Command="{Binding AddMemberCommand}" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="10" LineSpacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="sectionMarker" />
+                        <TextBlock Classes="sectionHeading" Text="{Binding ListTitle}" />
+                    </StackPanel>
+                    <ComboBox ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}"
+                              AutomationProperties.Name="{DynamicResource UiMediaSectionFilter}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="vm:NotebookGroupSection">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </WrapPanel>
+            </DockPanel>
+        </StackPanel>
+        <ListBox ItemsSource="{Binding VisibleMembers}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyDown="OnMemberListKeyDown"
+                 AutomationProperties.Name="{Binding ListTitle}">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:NotebookGroupMember">
+                    <Grid ColumnDefinitions="100,*,150,Auto" ColumnSpacing="12" MinHeight="36">
+                        <TextBlock Text="{Binding PositionLabel}" Classes="pageDescription" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Entry.Title}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   ToolTip.Tip="{Binding Entry.Title}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding ProgressLabel}" Classes="pageDescription" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Classes="toolIcon" Click="OnResumeMember" ToolTip.Tip="{DynamicResource UiContinueWatching}"
+                                    AutomationProperties.Name="{DynamicResource UiContinueWatching}">
+                                <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" />
+                            </Button>
+                            <Button Content="{Binding OpenLabel}" Click="OnOpenMember" />
+                            <Button Classes="toolIcon" Click="OnMemberActions" ToolTip.Tip="{DynamicResource UiNotebookActions}"
+                                    AutomationProperties.Name="{DynamicResource UiNotebookActions}">
+                                <PathIcon Data="{StaticResource IconMore}" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

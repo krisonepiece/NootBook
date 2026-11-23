@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>NootBook</AssemblyName>
+    <Product>NootBook</Product>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/NootBook.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(EnableVelopack)' == 'true'">
+    <DefineConstants>$(DefineConstants);VELOPACK</DefineConstants>
+    <NuGetLockFilePath>$(BaseIntermediateOutputPath)packages.velopack.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\*.json" />
+    <AvaloniaResource Include="Assets/NootBook.ico" />
+    <Content Include="Assets/Licenses/Phosphor.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/tears-of-steel/*" Link="Samples/tears-of-steel/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="NootBook.Tests" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Velopack" Condition="'$(EnableVelopack)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NootBook.Infrastructure\NootBook.Infrastructure.csproj" />
+    <ProjectReference Include="..\NootBook.Package\NootBook.Package.csproj" />
+  </ItemGroup>
+
+</Project>

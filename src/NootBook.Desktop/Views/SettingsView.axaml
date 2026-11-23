@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NootBook.Desktop.ViewModels"
+             xmlns:views="using:NootBook.Desktop.Views"
+             x:Class="NootBook.Desktop.Views.SettingsView" x:DataType="vm:SettingsViewModel">
+    <UserControl.Styles>
+        <Style Selector="TabControl.settingsRail > TabItem">
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="MinWidth" Value="150" />
+            <Setter Property="Margin" Value="0,0,10,4" />
+        </Style>
+    </UserControl.Styles>
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,20">
+            <TextBlock Text="{DynamicResource UiSettings}" Classes="pageTitle" />
+            <TextBlock Text="{DynamicResource UiSettingsHelp}" Classes="pageDescription" />
+        </StackPanel>
+        <TabControl TabStripPlacement="Left" Classes="settingsRail">
+            <TabItem Header="{DynamicResource UiAppearance}">
+                <ScrollViewer>
+                    <StackPanel Spacing="16" MaxWidth="680" HorizontalAlignment="Left" Margin="0,8,8,12">
+                        <Border Classes="studySection">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{DynamicResource UiLanguage}" FontWeight="SemiBold" />
+                                <ComboBox x:Name="LanguageInput" Classes="formChoice" SelectionChanged="OnAppearanceChanged" AutomationProperties.Name="{DynamicResource UiLanguage}">
+                                    <ComboBoxItem Content="繁體中文" Tag="zh-Hant" />
+                                    <ComboBoxItem Content="English" Tag="en" />
+                                </ComboBox>
+                                <TextBlock Text="{DynamicResource UiTheme}" FontWeight="SemiBold" />
+                                <ComboBox x:Name="ThemeInput" Classes="formChoice" SelectionChanged="OnAppearanceChanged" AutomationProperties.Name="{DynamicResource UiTheme}">
+                                    <ComboBoxItem Content="{DynamicResource UiSystem}" Tag="system" />
+                                    <ComboBoxItem Content="{DynamicResource UiLight}" Tag="light" />
+                                    <ComboBoxItem Content="{DynamicResource UiDark}" Tag="dark" />
+                                </ComboBox>
+                                <TextBlock Text="{DynamicResource UiAccent}" FontWeight="SemiBold" />
+                                <WrapPanel ItemSpacing="8">
+                                    <Button Classes="actionIcon" Background="#176C73" Tag="#176C73" Click="OnPreset" AutomationProperties.Name="#176C73" />
+                                    <Button Classes="actionIcon" Background="#315C9F" Tag="#315C9F" Click="OnPreset" AutomationProperties.Name="#315C9F" />
+                                    <Button Classes="actionIcon" Background="#794A9D" Tag="#794A9D" Click="OnPreset" AutomationProperties.Name="#794A9D" />
+                                    <Button Classes="actionIcon" Background="#AD3D2B" Tag="#AD3D2B" Click="OnPreset" AutomationProperties.Name="#AD3D2B" />
+                                </WrapPanel>
+                                <Grid ColumnDefinitions="120,Auto" ColumnSpacing="10" HorizontalAlignment="Left">
+                                    <TextBox x:Name="AccentInput" MaxLength="7" PlaceholderText="#176C73" TextChanged="OnAccentChanged"
+                                             AutomationProperties.Name="{DynamicResource UiAccent}" />
+                                    <Border x:Name="AccentPreview" Grid.Column="1" Width="36" Height="36" CornerRadius="8"
+                                            ToolTip.Tip="{DynamicResource UiAppearancePreview}" />
+                                </Grid>
+                                <TextBlock Text="{DynamicResource UiAccentHelp}" Opacity="0.75" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <WrapPanel ItemSpacing="10" LineSpacing="8">
+                            <Button x:Name="SaveButton" IsVisible="False" Classes="accent" Click="OnSave" ToolTip.Tip="{DynamicResource UiSave}" AutomationProperties.Name="{DynamicResource UiSave}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <PathIcon Data="{StaticResource IconSave}" Width="18" Height="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource UiSave}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiVideoStudySettings}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="16" MaxWidth="680" HorizontalAlignment="Left" Margin="0,8,8,12">
+                        <Border Classes="studySection">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{DynamicResource UiPlaybackPractice}" FontSize="18" FontWeight="SemiBold" />
+                                <WrapPanel ItemSpacing="20" LineSpacing="16">
+                                    <StackPanel Width="175" Spacing="6">
+                                        <TextBlock Text="{DynamicResource UiDefaultVideoSpeed}" TextWrapping="Wrap" />
+                                        <ComboBox x:Name="VideoSpeedInput" Classes="formChoice" SelectionChanged="OnVideoChanged"
+                                                  AutomationProperties.Name="{DynamicResource UiDefaultVideoSpeed}" />
+                                    </StackPanel>
+                                    <StackPanel Width="175" Spacing="6">
+                                        <TextBlock Text="{DynamicResource UiVideoSubtitleSize}" TextWrapping="Wrap" />
+                                        <NumericUpDown Classes="compactNumber" x:Name="SubtitleSizeInput" ValueChanged="OnVideoChanged" Width="96" HorizontalAlignment="Left" Minimum="12" Maximum="28" Increment="1" FormatString="0"
+                                                       AutomationProperties.Name="{DynamicResource UiVideoSubtitleSize}" />
+                                    </StackPanel>
+                                    <StackPanel Width="175" Spacing="6">
+                                        <TextBlock Text="{DynamicResource UiSentencePlayCount}" TextWrapping="Wrap" />
+                                        <ComboBox x:Name="SentencePlayCountInput" Classes="formChoice" SelectionChanged="OnVideoChanged"
+                                                  AutomationProperties.Name="{DynamicResource UiSentencePlayCount}" />
+                                    </StackPanel>
+                                    <StackPanel Width="175" Spacing="6">
+                                        <TextBlock Text="{DynamicResource UiFollowPause}" TextWrapping="Wrap" />
+                                        <ComboBox x:Name="FollowPauseInput" Classes="formChoice" SelectionChanged="OnVideoChanged"
+                                                  AutomationProperties.Name="{DynamicResource UiFollowPause}" />
+                                    </StackPanel>
+                                </WrapPanel>
+                                <Button x:Name="SaveVideo" IsVisible="False" Classes="accent" Click="OnSaveVideo" ToolTip.Tip="{DynamicResource UiSave}" AutomationProperties.Name="{DynamicResource UiSave}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <PathIcon Data="{StaticResource IconSave}" Width="18" Height="18" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource UiSave}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="VideoStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiSpeech}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="16" MaxWidth="680" HorizontalAlignment="Left" Margin="0,8,8,12">
+                        <Border Classes="studySection">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource UiDefaultSpeechSpeed}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <NumericUpDown Classes="compactNumber" x:Name="SpeechSpeedInput" ValueChanged="OnSpeechChanged" Width="96" HorizontalAlignment="Left"
+                                               Minimum="0.5" Maximum="2" Increment="0.1" FormatString="0.0'x'"
+                                               AutomationProperties.Name="{DynamicResource UiDefaultSpeechSpeed}" />
+                                <Button x:Name="SaveSpeech" IsVisible="False" Classes="accent" Click="OnSaveSpeech" ToolTip.Tip="{DynamicResource UiSave}" AutomationProperties.Name="{DynamicResource UiSave}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <PathIcon Data="{StaticResource IconSave}" Width="18" Height="18" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource UiSave}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="SpeechStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Border>
+                        <views:MediaRuntimeView x:Name="PiperRuntime" Kind="Piper" />
+                        <Border Classes="studySection">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{DynamicResource UiSpeechHelp}" TextWrapping="Wrap" />
+                                <TextBlock Text="{DynamicResource UiCurrentVoices}" FontWeight="SemiBold" />
+                                <StackPanel x:Name="CurrentVoices" Spacing="6" />
+                                <Button Content="{DynamicResource UiManageVoices}" Click="OnSpeech" />
+                                <Button x:Name="ClearSpeechCache" Content="{DynamicResource UiClearSpeechCache}" Click="OnClearSpeechCache" />
+                                <TextBlock x:Name="SpeechCacheStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiAi}">
+                <views:AiSettingsView DataContext="{Binding Ai}" Margin="0,16,0,0" />
+            </TabItem>
+            <TabItem Header="{DynamicResource UiSubtitleAudioSettings}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="16" MaxWidth="680" HorizontalAlignment="Left" Margin="0,8,8,12">
+                        <Border Classes="studySection">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource UiDefaultAudioPadding}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{DynamicResource UiDefaultAudioPaddingHelp}" TextWrapping="Wrap" />
+                                <NumericUpDown Classes="compactNumber" x:Name="AudioPaddingInput" ValueChanged="OnSubtitleAudioChanged" Width="128" HorizontalAlignment="Left"
+                                               Minimum="0" Maximum="5000" Increment="50" FormatString="0"
+                                               AutomationProperties.Name="{DynamicResource UiDefaultAudioPadding}" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="SaveSubtitleAudio" IsVisible="False" Classes="accent" Click="OnSaveSubtitleAudio" ToolTip.Tip="{DynamicResource UiSave}" AutomationProperties.Name="{DynamicResource UiSave}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <PathIcon Data="{StaticResource IconSave}" Width="18" Height="18" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource UiSave}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="SubtitleAudioStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiMediaTools}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14" MaxWidth="620" Margin="0,8,8,12" HorizontalAlignment="Left">
+                        <views:MediaRuntimeView />
+                        <views:MediaRuntimeView Kind="Ffmpeg" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiStudyBackupTitle}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled"><views:LearningBackupView /></ScrollViewer>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiUpdatesAndAbout}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <views:AppUpdateView MaxWidth="680" Margin="0,8,8,12" VerticalAlignment="Top" HorizontalAlignment="Left" />
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

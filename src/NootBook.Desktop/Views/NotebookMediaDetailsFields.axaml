@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NootBook.Desktop.Views.NotebookMediaDetailsFields"
+             IsVisible="False">
+    <StackPanel Spacing="12">
+        <Border Height="1" Background="{DynamicResource OutlineBrush}" />
+        <TextBlock x:Name="SectionHeading" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <StackPanel x:Name="GroupFields" Spacing="12" IsVisible="False">
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="GroupLabel" TextWrapping="Wrap" />
+                <ComboBox x:Name="Group" HorizontalAlignment="Stretch" />
+                <StackPanel x:Name="GroupNameFields" IsVisible="False" Spacing="6">
+                    <TextBlock x:Name="GroupNameLabel" TextWrapping="Wrap" />
+                    <TextBox x:Name="GroupName" />
+                    <TextBlock x:Name="GroupError" IsVisible="False" TextWrapping="Wrap"
+                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                <StackPanel Spacing="6">
+                    <TextBlock x:Name="SectionLabel" TextWrapping="Wrap" />
+                    <TextBox x:Name="SectionNumber" />
+                    <TextBlock x:Name="SectionError" IsVisible="False" TextWrapping="Wrap"
+                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock x:Name="ItemLabel" TextWrapping="Wrap" />
+                    <TextBox x:Name="ItemNumber" />
+                    <TextBlock x:Name="ItemError" IsVisible="False" TextWrapping="Wrap"
+                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Grid>
+            <StackPanel x:Name="SectionTitleFields" Spacing="6" IsVisible="False">
+                <TextBlock Text="{DynamicResource UiNotebookEditorChapterName}" TextWrapping="Wrap" />
+                <TextBox x:Name="SectionTitle" AutomationProperties.Name="{DynamicResource UiNotebookEditorChapterName}" />
+            </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="YearFields" Spacing="6" IsVisible="False">
+            <TextBlock Text="{DynamicResource UiNotebookEditorReleaseYear}" TextWrapping="Wrap" />
+            <TextBox x:Name="ReleaseYear" Width="150" HorizontalAlignment="Left"
+                     AutomationProperties.Name="{DynamicResource UiNotebookEditorReleaseYear}" />
+            <TextBlock x:Name="YearError" IsVisible="False" TextWrapping="Wrap"
+                       Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

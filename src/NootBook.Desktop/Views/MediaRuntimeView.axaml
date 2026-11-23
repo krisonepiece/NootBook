@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NootBook.Desktop.Views.MediaRuntimeView">
+    <Border Classes="studySection" MaxWidth="620" VerticalAlignment="Top">
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="ToolTitle" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <ProgressBar x:Name="Progress" Minimum="0" Maximum="1" IsVisible="False" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="Install" Click="OnInstall" Classes="accent" IsVisible="False" />
+                <Button x:Name="CancelInstall" Click="OnCancelInstall" IsVisible="False" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

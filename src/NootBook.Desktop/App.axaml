@@ -1,0 +1,407 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NootBook.Desktop.App"
+             RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Light">
+                <SolidColorBrush x:Key="RailBrush">#F0EEE8</SolidColorBrush>
+                <SolidColorBrush x:Key="FeatureBrush">#F1EBE1</SolidColorBrush>
+                <SolidColorBrush x:Key="InkBrush">#242922</SolidColorBrush>
+                <SolidColorBrush x:Key="LibraryFolderBrush">#AD3D2B</SolidColorBrush><SolidColorBrush x:Key="WorkspaceBrush">#FAF8F4</SolidColorBrush><SolidColorBrush x:Key="SurfaceBrush">#FFFDFA</SolidColorBrush><SolidColorBrush x:Key="OutlineBrush">#DEDDD4</SolidColorBrush>
+                <SolidColorBrush x:Key="LibraryNotebookBrush">#355749</SolidColorBrush>
+                <SolidColorBrush x:Key="ShelfIconSurfaceBrush">#E7EFE8</SolidColorBrush>
+                <SolidColorBrush x:Key="SecondaryTextBrush">#60675E</SolidColorBrush>
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Dark">
+                <SolidColorBrush x:Key="RailBrush">#24211F</SolidColorBrush>
+                <SolidColorBrush x:Key="FeatureBrush">#342C26</SolidColorBrush>
+                <SolidColorBrush x:Key="InkBrush">#F5EDE3</SolidColorBrush>
+                <SolidColorBrush x:Key="LibraryFolderBrush">#F4AC93</SolidColorBrush><SolidColorBrush x:Key="WorkspaceBrush">#211F1E</SolidColorBrush><SolidColorBrush x:Key="SurfaceBrush">#2C2927</SolidColorBrush><SolidColorBrush x:Key="OutlineBrush">#47423C</SolidColorBrush>
+                <SolidColorBrush x:Key="LibraryNotebookBrush">#B1D2BC</SolidColorBrush>
+                <SolidColorBrush x:Key="ShelfIconSurfaceBrush">#2A4137</SolidColorBrush>
+                <SolidColorBrush x:Key="SecondaryTextBrush">#CAC0B6</SolidColorBrush>
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+        <StreamGeometry x:Key="IconUndo">M232,144a64.07,64.07,0,0,1-64,64H80a8,8,0,0,1,0-16h88a48,48,0,0,0,0-96H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,45.66L51.31,80H168A64.07,64.07,0,0,1,232,144Z</StreamGeometry>
+        <StreamGeometry x:Key="IconRedo">M170.34,130.34,204.69,96H88a48,48,0,0,0,0,96h88a8,8,0,0,1,0,16H88A64,64,0,0,1,88,80H204.69L170.34,45.66a8,8,0,0,1,11.32-11.32l48,48a8,8,0,0,1,0,11.32l-48,48a8,8,0,0,1-11.32-11.32Z</StreamGeometry>
+        <StreamGeometry x:Key="IconRefresh">M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z</StreamGeometry>
+        <StreamGeometry x:Key="IconBack">M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z</StreamGeometry>
+        <StreamGeometry x:Key="IconImportNotes">M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-42.34-61.66a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L120,164.69V120a8,8,0,0,1,16,0v44.69l10.34-10.35A8,8,0,0,1,157.66,154.34Z</StreamGeometry>
+        <StreamGeometry x:Key="IconExportNotes">M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-42.34-77.66a8,8,0,0,1-11.32,11.32L136,139.31V184a8,8,0,0,1-16,0V139.31l-10.34,10.35a8,8,0,0,1-11.32-11.32l24-24a8,8,0,0,1,11.32,0Z</StreamGeometry>
+        <StreamGeometry x:Key="IconAudioRange">M56,96v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0ZM88,24a8,8,0,0,0-8,8V224a8,8,0,0,0,16,0V32A8,8,0,0,0,88,24Zm40,32a8,8,0,0,0-8,8V192a8,8,0,0,0,16,0V64A8,8,0,0,0,128,56Zm40,32a8,8,0,0,0-8,8v64a8,8,0,0,0,16,0V96A8,8,0,0,0,168,88Zm40-16a8,8,0,0,0-8,8v96a8,8,0,0,0,16,0V80A8,8,0,0,0,208,72Z</StreamGeometry>
+        <StreamGeometry x:Key="IconImage">M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z</StreamGeometry>
+        <StreamGeometry x:Key="IconFolderOpen">M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSave">M219.31,72,184,36.69A15.86,15.86,0,0,0,172.69,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V83.31A15.86,15.86,0,0,0,219.31,72ZM168,208H88V152h80Zm40,0H184V152a16,16,0,0,0-16-16H88a16,16,0,0,0-16,16v56H48V48H172.69L208,83.31ZM160,72a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h56A8,8,0,0,1,160,72Z</StreamGeometry>
+        <StreamGeometry x:Key="IconStop">M200,40H56A16,16,0,0,0,40,56V200a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,160H56V56H200V200Z</StreamGeometry>
+        <StreamGeometry x:Key="IconMore">M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z</StreamGeometry>
+        <StreamGeometry x:Key="IconGenerate">M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSubtitles">M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192ZM48,136a8,8,0,0,1,8-8H72a8,8,0,0,1,0,16H56A8,8,0,0,1,48,136Zm160,0a8,8,0,0,1-8,8H104a8,8,0,0,1,0-16h96A8,8,0,0,1,208,136Zm-48,32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h96A8,8,0,0,1,160,168Zm48,0a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16h16A8,8,0,0,1,208,168Z</StreamGeometry>
+        <StreamGeometry x:Key="IconAudioFile">M99.06,128.61a8,8,0,0,0-8.72,1.73L68.69,152H48a8,8,0,0,0-8,8v40a8,8,0,0,0,8,8H68.69l21.65,21.66A8,8,0,0,0,104,224V136A8,8,0,0,0,99.06,128.61ZM88,204.69,77.66,194.34A8,8,0,0,0,72,192H56V168H72a8,8,0,0,0,5.66-2.34L88,155.31ZM152,180a40.55,40.55,0,0,1-20,34.91A8,8,0,0,1,124,201.09a24.49,24.49,0,0,0,0-42.18A8,8,0,0,1,132,145.09,40.55,40.55,0,0,1,152,180Zm61.66-97.66-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40v80a8,8,0,0,0,16,0V40h88V88a8,8,0,0,0,8,8h48V216H168a8,8,0,0,0,0,16h32a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160Z</StreamGeometry>
+        <StreamGeometry x:Key="IconConfirm">M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z</StreamGeometry>
+        <StreamGeometry x:Key="IconCopy">M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSplit">M157.73,113.13A8,8,0,0,1,159.82,102L227.48,55.7a8,8,0,0,1,9,13.21l-67.67,46.3a7.92,7.92,0,0,1-4.51,1.4A8,8,0,0,1,157.73,113.13Zm80.87,85.09a8,8,0,0,1-11.12,2.08L136,137.7,93.49,166.78a36,36,0,1,1-9-13.19L121.83,128,84.44,102.41a35.86,35.86,0,1,1,9-13.19l143,97.87A8,8,0,0,1,238.6,198.22ZM80,180a20,20,0,1,0-5.86,14.14A19.85,19.85,0,0,0,80,180ZM74.14,90.13a20,20,0,1,0-28.28,0A19.85,19.85,0,0,0,74.14,90.13Z</StreamGeometry>
+        <StreamGeometry x:Key="IconMerge">M192,40v64a8,8,0,0,1-2.34,5.66L136,163.31v49.38l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32L120,212.69V163.31L66.34,109.66A8,8,0,0,1,64,104V40a8,8,0,0,1,16,0v60.69l48,48,48-48V40a8,8,0,0,1,16,0Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSearch">F0 M10,3 A7,7 0 1 1 10,17 A7,7 0 1 1 10,3 Z M10,5 A5,5 0 1 0 10,15 A5,5 0 1 0 10,5 Z M15,14.6 L21.4,21 L20,22.4 L13.6,16 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconBroom">M19.3,2.3 L21.7,4.7 L14.4,12 L12,9.6 Z M11,10.6 L13.4,13 L12.6,13.8 C14,15.8 13.6,18.6 11.2,21 L3,21 C3.6,17.6 5.4,13.6 9,11.8 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconFilter">F0 M3,4 H21 L14,12.5 V20 L10,18 V12.5 Z M7.2,6 L12,11.8 V16.8 L12,16.8 V11.8 L16.8,6 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconPlay">M5,3 L19,12 L5,21 Z</StreamGeometry>
+        <DrawingImage x:Key="NootBookMark">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <DrawingGroup.Children>
+                        <GeometryDrawing Brush="#141414" Geometry="M17.5,9.5 H39.5 C45.85,9.5 51,14.65 51,21 V43 C51,49.35 45.85,54.5 39.5,54.5 H17.5 C11.15,54.5 6,49.35 6,43 V21 C6,14.65 11.15,9.5 17.5,9.5 Z" />
+                        <GeometryDrawing Brush="#E4312B" Geometry="M22,32 L57,23 L57,41 Z" />
+                    </DrawingGroup.Children>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <StreamGeometry x:Key="IconStarOutline">F0 M12,1.8 L15.1,8.1 L22.1,9.1 L17,14.1 L18.2,21.1 L12,17.8 L5.8,21.1 L7,14.1 L1.9,9.1 L8.9,8.1 Z M12,6.3 L13.9,10 L17.8,10.5 L14.9,13.4 L15.6,17.4 L12,15.5 L8.4,17.4 L9.1,13.4 L6.2,10.5 L10.1,10 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconReview">M4,11 A8,8 0 1 1 7,18 L8.5,16.5 A6,6 0 1 0 6,11 H9 L5,15 L1,11 Z M11,7 H13 V11 L16,13 L15,14.7 L11,12 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconPause">M6,4 H10 V20 H6 Z M14,4 H18 V20 H14 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSpeech">M3,9 H7 L12,5 V19 L7,15 H3 Z M15,8 L16.5,6.7 A7.5,7.5 0 0 1 16.5,17.3 L15,16 A5.5,5.5 0 0 0 15,8 Z M18,5 L19.5,3.5 A12,12 0 0 1 19.5,20.5 L18,19 A10,10 0 0 0 18,5 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconPrevious">M5,4 H8 V20 H5 Z M19,4 L9,12 L19,20 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconNext">M19,4 H16 V20 H19 Z M5,4 L15,12 L5,20 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconStarFilled">M12,1.8 L15.1,8.1 L22.1,9.1 L17,14.1 L18.2,21.1 L12,17.8 L5.8,21.1 L7,14.1 L1.9,9.1 L8.9,8.1 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconPlus">M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z</StreamGeometry>
+        <StreamGeometry x:Key="IconFolder">M2,5 H10 L12,7 H22 V19 H2 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconImport">M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z</StreamGeometry>
+        <StreamGeometry x:Key="IconExport">M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z</StreamGeometry>
+        <StreamGeometry x:Key="IconNotebook">M184,112a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h64A8,8,0,0,1,184,112Zm-8,24H112a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm48-88V208a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H72V48H48Zm160,0V48H88V208H208Z</StreamGeometry>
+        <StreamGeometry x:Key="IconGoSource">M232,200a8,8,0,0,1-16,0,88.1,88.1,0,0,0-88-88H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,61.66L51.31,96H128A104.11,104.11,0,0,1,232,200Z</StreamGeometry>
+        <StreamGeometry x:Key="IconChevronDown">M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z</StreamGeometry>
+        <StreamGeometry x:Key="IconVideoStudy">M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,88h80v80H40Zm96-16V56h32V72Zm-16,0H88V56h32Zm0,112v16H88V184Zm16,0h32v16H136Zm0-16V88h80v80Zm80-96H184V56h32ZM72,56V72H40V56ZM40,184H72v16H40Zm176,16H184V184h32v16Z</StreamGeometry>
+        <StreamGeometry x:Key="IconChevronUp">M213.66,165.66a8,8,0,0,1-11.32,0L128,91.31,53.66,165.66a8,8,0,0,1-11.32-11.32l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,213.66,165.66Z</StreamGeometry>
+        <StreamGeometry x:Key="IconEdit">M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z</StreamGeometry>
+        <StreamGeometry x:Key="IconExpand">M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z</StreamGeometry>
+        <StreamGeometry x:Key="IconTrash">M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z</StreamGeometry>
+        <StreamGeometry x:Key="IconSettings">M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z</StreamGeometry>
+        <!-- Retain native NumericUpDown parsing, validation, keyboard support and spin limits. -->
+        <ControlTheme x:Key="CompactNumberSpinner" TargetType="ButtonSpinner"
+                      BasedOn="{StaticResource {x:Type ButtonSpinner}}">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <DataValidationErrors>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                            <Grid ColumnDefinitions="*,24">
+                                <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                                <Grid x:Name="PART_SpinnerPanel" Grid.Column="1" RowDefinitions="*,*" Margin="0,1,1,1"
+                                      IsVisible="{TemplateBinding ShowButtonSpinner}">
+                                    <RepeatButton x:Name="PART_IncreaseButton" Classes="speedStep"
+                                                  IsTabStop="{TemplateBinding IsTabStop}"
+                                                  ToolTip.Tip="{DynamicResource UiIncreaseValue}" AutomationProperties.Name="{DynamicResource UiIncreaseValue}">
+                                        <PathIcon Data="{StaticResource IconChevronUp}" Width="9" Height="5" />
+                                    </RepeatButton>
+                                    <RepeatButton x:Name="PART_DecreaseButton" Grid.Row="1" Classes="speedStep"
+                                                  IsTabStop="{TemplateBinding IsTabStop}"
+                                                  ToolTip.Tip="{DynamicResource UiDecreaseValue}" AutomationProperties.Name="{DynamicResource UiDecreaseValue}">
+                                        <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="5" />
+                                    </RepeatButton>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataValidationErrors>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+        </ResourceDictionary>
+        <StreamGeometry x:Key="IconSidebar">M216 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16M40 56h40v144H40Zm176 144H96V56h120z</StreamGeometry>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#AD3D2B" RegionColor="#FAF8F4" />
+                <ColorPaletteResources x:Key="Dark" Accent="#D47761" RegionColor="#211F1E" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+<Style Selector="Window">
+  <Setter Property="Background" Value="{DynamicResource WorkspaceBrush}" />
+  <Setter Property="FontSize" Value="14" />
+  <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+</Style>
+<Style Selector="Button:not(.accent)">
+  <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+  <Setter Property="BorderThickness" Value="1" />
+</Style>
+<Style Selector="Button">
+  <Setter Property="CornerRadius" Value="6" />
+  <Setter Property="MinHeight" Value="32" />
+  <Setter Property="Padding" Value="10,4" />
+  <Setter Property="HorizontalContentAlignment" Value="Center" />
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="Button.shelfPoster">
+  <Setter Property="CornerRadius" Value="8" />
+  <Setter Property="BorderThickness" Value="0" />
+</Style>
+<Style Selector="Button.sidebarToggle">
+  <Setter Property="Width" Value="32" />
+  <Setter Property="Height" Value="32" />
+  <Setter Property="MinHeight" Value="32" />
+  <Setter Property="Padding" Value="7" />
+  <Setter Property="CornerRadius" Value="8" />
+  <Setter Property="Background" Value="Transparent" />
+  <Setter Property="BorderThickness" Value="0" />
+  <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+  <Setter Property="HorizontalContentAlignment" Value="Center" />
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="Button.sidebarToggle:pointerover /template/ ContentPresenter">
+  <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+</Style>
+<Style Selector="Button.navigation">
+  <Setter Property="Background" Value="Transparent" />
+  <Setter Property="BorderThickness" Value="0" />
+  <Setter Property="MinHeight" Value="38" />
+  <Setter Property="HorizontalAlignment" Value="Stretch" />
+  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="Button.navigation:pointerover /template/ ContentPresenter">
+  <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+</Style>
+<Style Selector="Button.navigation.selected">
+  <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+  <Setter Property="FontWeight" Value="SemiBold" />
+</Style>
+<Style Selector="Grid.navigationItem > PathIcon">
+  <Setter Property="Width" Value="18" />
+  <Setter Property="Height" Value="18" />
+  <Setter Property="HorizontalAlignment" Value="Center" />
+  <Setter Property="VerticalAlignment" Value="Center" />
+</Style>
+<Style Selector="Grid.navigationItem > TextBlock">
+  <Setter Property="VerticalAlignment" Value="Center" />
+</Style>
+<Style Selector="TextBox">
+  <Setter Property="CornerRadius" Value="6" />
+  <Setter Property="MinHeight" Value="32" />
+</Style>
+<Style Selector="TextBox[AcceptsReturn=False]">
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="ComboBox">
+  <Setter Property="CornerRadius" Value="6" />
+  <Setter Property="MinHeight" Value="32" />
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="ComboBoxItem">
+  <Setter Property="VerticalContentAlignment" Value="Center" />
+</Style>
+<Style Selector="ComboBox.formChoice">
+  <Setter Property="HorizontalAlignment" Value="Left" />
+  <Setter Property="MinWidth" Value="112" />
+  <Setter Property="MaxWidth" Value="260" />
+</Style>
+<Style Selector="ListBox">
+  <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+  <Setter Property="BorderThickness" Value="1" />
+  <Setter Property="CornerRadius" Value="14" />
+  <Setter Property="Padding" Value="8" />
+</Style>
+<Style Selector="ListBoxItem">
+  <Setter Property="Padding" Value="10,8" />
+  <Setter Property="CornerRadius" Value="6" />
+</Style>
+<Style Selector="TabItem">
+  <Setter Property="FontSize" Value="15" />
+  <Setter Property="FontWeight" Value="SemiBold" />
+  <Setter Property="MinHeight" Value="36" />
+  <Setter Property="Padding" Value="12,6" />
+</Style>
+<Style Selector="Button.actionIcon">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="7" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.actionIcon > PathIcon">
+            <Setter Property="MaxWidth" Value="16" />
+            <Setter Property="MaxHeight" Value="16" />
+        </Style>
+        <Style Selector="Button.cardTool">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="NumericUpDown.compactNumber">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="NumericUpDown.compactNumber /template/ TextBox">
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="NumericUpDown.compactNumber /template/ ButtonSpinner">
+            <Setter Property="Theme" Value="{StaticResource CompactNumberSpinner}" />
+        </Style>
+        <Style Selector="RepeatButton.speedStep">
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.libraryTool">
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector=":is(Button).toolIcon">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="7" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector=":is(Button).toolIcon PathIcon">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+        </Style>
+        <Style Selector=":is(Button).toolIcon:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+        </Style>
+        <Style Selector=":is(Button).toolIcon:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector=":is(Button).toolIcon:disabled">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+        <Style Selector="Button.cardTool:disabled /template/ ContentPresenter, Button.libraryTool:disabled /template/ ContentPresenter, Button.sidebarToggle:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ToggleButton.toolIcon:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.studySection">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Button.textLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.textLink:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.subHeading">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.durationBadge">
+            <Setter Property="Background" Value="#CC000000" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+        <Style Selector="Border.durationBadge > TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.subSection">
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,12,0,0" />
+        </Style>
+        <!-- A TabControl whose only visible tab is already named by the page hides its strip. -->
+        <Style Selector="TabControl.singleTab /template/ ItemsPresenter#PART_ItemsPresenter">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="TextBox.personalNote">
+            <Setter Property="MinHeight" Value="56" />
+            <Setter Property="MaxHeight" Value="104" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style Selector="TextBlock.pageTitle">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBlock.sectionHeading">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.sectionMarker">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.pageDescription">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.emptyTitle">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.cardHint">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.sectionLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+        <Style Selector="Border.partOfSpeech">
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </Application.Styles>
+</Application>

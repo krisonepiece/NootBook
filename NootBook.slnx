@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NootBook.Desktop/NootBook.Desktop.csproj" />
+    <Project Path="src/NootBook.Domain/NootBook.Domain.csproj" />
+    <Project Path="src/NootBook.Application/NootBook.Application.csproj" />
+    <Project Path="src/NootBook.Infrastructure/NootBook.Infrastructure.csproj" />
+    <Project Path="src/NootBook.Package/NootBook.Package.csproj" />
+    <Project Path="src/NootBook.Cli/NootBook.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NootBook.Tests/NootBook.Tests.csproj" />
+    <Project Path="tests/NootBook.OfflineRunner/NootBook.OfflineRunner.csproj" />
+  </Folder>
+</Solution>

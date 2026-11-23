@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nootbook</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NootBook.Infrastructure\NootBook.Infrastructure.csproj" />
+    <ProjectReference Include="..\NootBook.Package\NootBook.Package.csproj" />
+  </ItemGroup>
+
+</Project>

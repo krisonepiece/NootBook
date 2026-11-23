@@ -1,0 +1,186 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:NootBook.Desktop.Views"
+        x:Class="NootBook.Desktop.Views.NotebookEditorWindow"
+        Title="{DynamicResource UiEditNotebook}"
+        Width="720" SizeToContent="Height" MaxHeight="760" MinWidth="480" MinHeight="300"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="20,16">
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" Classes="pageTitle" FontSize="22" Text="{DynamicResource UiEditNotebook}" />
+        <TextBlock DockPanel.Dock="Top" x:Name="NotebookName" Classes="pageDescription" Margin="0,2,0,8" />
+        <TabControl x:Name="EditorTabs">
+            <TabItem x:Name="BasicTab" Header="{DynamicResource UiNotebookBasicDetails}">
+                <DockPanel Margin="0,12,0,0">
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0"
+                            Padding="0,12,0,0" Margin="0,12,0,0">
+                        <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
+                            <Button x:Name="SaveMetadata" Classes="accent" Content="{DynamicResource UiSaveNotebookChanges}" />
+                            <Button x:Name="CancelMetadata" Content="{DynamicResource UiClose}" />
+                            <TextBlock x:Name="MetadataStatus" TextWrapping="Wrap" MaxWidth="440" AutomationProperties.LiveSetting="Polite" />
+                        </WrapPanel>
+                    </Border>
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="MetadataFields" Spacing="14" Margin="0,0,12,0">
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="NotebookTitleLabel" FontWeight="SemiBold" />
+                                <TextBox x:Name="NotebookTitle" />
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{DynamicResource UiMaterialType}" />
+                                    <ComboBox x:Name="Kind" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource UiMaterialType}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" x:Name="CategoryGroup" Spacing="6">
+                                    <TextBlock Text="{DynamicResource UiNotebookCategory}" />
+                                    <AutoCompleteBox x:Name="Category" MinimumPrefixLength="0"
+                                                     PlaceholderText="{DynamicResource UiCategoryPlaceholder}"
+                                                     AutomationProperties.Name="{DynamicResource UiNotebookCategory}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{DynamicResource UiSourceLanguage}" />
+                                    <ComboBox x:Name="SourceLanguage" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource UiSourceLanguage}" />
+                                    <TextBox x:Name="CustomSourceLanguage" IsVisible="False" PlaceholderText="{DynamicResource UiExampleEn}"
+                                             AutomationProperties.Name="{DynamicResource UiCustomSourceLanguage}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="6">
+                                    <TextBlock Text="{DynamicResource UiTargetLanguage}" />
+                                    <ComboBox x:Name="TargetLanguage" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource UiTargetLanguage}" />
+                                    <TextBox x:Name="CustomTargetLanguage" IsVisible="False" PlaceholderText="{DynamicResource UiExampleZh}"
+                                             AutomationProperties.Name="{DynamicResource UiCustomTargetLanguage}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="LanguageChangeHelp" IsVisible="False" Classes="pageDescription"
+                                       Text="{DynamicResource UiNotebookLanguageChangeHelp}" />
+                            <TextBlock x:Name="KindChangeHelp" IsVisible="False" Classes="pageDescription"
+                                       Text="{DynamicResource UiNotebookEditorKindChangeHelp}" />
+                            <views:NotebookMediaDetailsFields x:Name="MediaDetailsForm" />
+                            <StackPanel x:Name="CoverGroup" Spacing="8">
+                                <Separator />
+                                <TextBlock Text="{DynamicResource UiNotebookCover}" FontWeight="SemiBold" />
+                                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                    <Button x:Name="ChooseCover" Content="{DynamicResource UiChooseCover}" />
+                                    <Button x:Name="RemoveCover" Content="{DynamicResource UiRemoveCover}" />
+                                    <TextBlock x:Name="CoverStatus" Classes="pageDescription" MaxWidth="380" VerticalAlignment="Center" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="{DynamicResource UiMaterialFiles}">
+                <DockPanel Margin="0,12,0,0">
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0"
+                            Padding="0,12,0,0" Margin="0,12,0,0">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="MaterialsStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                       IsVisible="{Binding #MaterialsStatus.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
+                                <Button x:Name="PreviewImport" Classes="accent" Content="{DynamicResource UiNotebookPreviewMaterials}" />
+                                <Button x:Name="ApplyImport" Classes="accent" IsVisible="False"
+                                        Content="{DynamicResource UiNotebookApplyMaterials}" />
+                                <Button x:Name="BackToMaterials" IsVisible="False" Content="{DynamicResource UiNotebookBackToMaterials}" />
+                                <Button x:Name="CancelPreview" IsVisible="False" Content="{DynamicResource UiCancel}" />
+                                <Button x:Name="CloseMaterials" Content="{DynamicResource UiClose}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <ScrollViewer x:Name="MaterialScroll" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="12" Margin="0,0,12,0">
+                                <StackPanel x:Name="SourcePicker" Spacing="6" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource UiNotebookEditorSource}" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="MaterialSource" HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="{DynamicResource UiNotebookEditorSource}" />
+                                </StackPanel>
+                                <Border Classes="studySection" Padding="14,10">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
+                                            <PathIcon Data="{StaticResource IconVideoStudy}" Width="18" Height="18" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource UiNotebookLocalVideo}" FontWeight="SemiBold" />
+                                                <TextBlock x:Name="VideoStatus" Classes="pageDescription" />
+                                            </StackPanel>
+                                            <WrapPanel Grid.Column="2" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
+                                                <Button x:Name="EditVideo" />
+                                                <Button x:Name="RecutAudio" IsVisible="False"
+                                                        Content="{DynamicResource UiNotebookEditorRecutAudio}" />
+                                            </WrapPanel>
+                                        </Grid>
+                                        <Separator />
+                                        <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
+                                            <PathIcon Data="{StaticResource IconSubtitles}" Width="18" Height="18" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource UiNotebookOriginalSubtitles}" FontWeight="SemiBold" />
+                                                <TextBlock x:Name="OriginalStatus" Classes="pageDescription" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" x:Name="ImportOriginal" VerticalAlignment="Center"
+                                                    Content="{DynamicResource UiNotebookAddOriginal}" />
+                                        </Grid>
+                                        <Separator />
+                                        <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
+                                            <PathIcon Data="{StaticResource IconSubtitles}" Width="18" Height="18" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource UiTranslationSubtitles}" FontWeight="SemiBold" />
+                                                <TextBlock x:Name="TranslationStatus" Classes="pageDescription" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" x:Name="PickTranslation" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="MaterialsHelp" Classes="pageDescription" />
+                                <WrapPanel x:Name="OriginalOptions" IsVisible="False" ItemSpacing="16" LineSpacing="10">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource UiSourceOffset}" />
+                                        <NumericUpDown x:Name="OriginalOffset" Width="128" Minimum="-2147483648" Maximum="2147483647"
+                                                       Value="0" Increment="100" FormatString="0"
+                                                       AutomationProperties.Name="{DynamicResource UiSourceOffset}" />
+                                    </StackPanel>
+                                    <Button x:Name="ClearOriginal" Content="{DynamicResource UiNotebookEditorClearSubtitle}"
+                                            VerticalAlignment="Bottom" />
+                                </WrapPanel>
+                                <WrapPanel x:Name="TranslationOptions" IsVisible="False" ItemSpacing="16" LineSpacing="10">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource UiTranslationOffset}" />
+                                        <NumericUpDown x:Name="TranslationOffset" Width="128" Minimum="-2147483648" Maximum="2147483647"
+                                                       Value="0" Increment="100" FormatString="0"
+                                                       AutomationProperties.Name="{DynamicResource UiTranslationOffset}" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="FillOnly" IsChecked="True" VerticalAlignment="Bottom"
+                                              Content="{DynamicResource UiNotebookFillOnly}" />
+                                    <Button x:Name="ClearTranslation" Content="{DynamicResource UiNotebookEditorClearSubtitle}"
+                                            VerticalAlignment="Bottom" />
+                                </WrapPanel>
+                                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                    <Button x:Name="ManualTranslation" Content="{DynamicResource UiNotebookManualTranslation}" />
+                                    <Button x:Name="AiTranslation" Content="{DynamicResource UiNotebookAiTranslation}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Grid x:Name="PreviewPanel" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+                            <WrapPanel ItemSpacing="16" LineSpacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="sectionMarker" />
+                                    <TextBlock x:Name="PreviewTitle" Classes="sectionHeading" Focusable="True"
+                                               Text="{DynamicResource UiPreviewAlignment}" />
+                                </StackPanel>
+                                <CheckBox x:Name="OnlyNeedsReview"
+                                          Content="{DynamicResource UiNotebookPreviewOnlyReview}" />
+                            </WrapPanel>
+                            <TextBlock Grid.Row="1" x:Name="PreviewSummary" Classes="pageDescription" />
+                            <Grid Grid.Row="2" ColumnDefinitions="88,*,*,112" ColumnSpacing="10" Margin="12,0,20,0">
+                                <TextBlock Classes="cardHint" Text="{DynamicResource UiNotebookPreviewTime}" />
+                                <TextBlock Grid.Column="1" x:Name="PreviewBeforeLabel" Classes="cardHint" TextWrapping="Wrap" />
+                                <TextBlock Grid.Column="2" x:Name="PreviewAfterLabel" Classes="cardHint" TextWrapping="Wrap" />
+                                <TextBlock Grid.Column="3" Classes="cardHint" Text="{DynamicResource UiNotebookPreviewResult}" />
+                            </Grid>
+                            <ListBox Grid.Row="3" x:Name="PreviewLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     AutomationProperties.Name="{DynamicResource UiPreviewAlignment}" />
+                        </Grid>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -1,0 +1,87 @@
+using NootBook.Application.Analysis;
+using NootBook.Application.Library;
+using NootBook.Application.Persistence;
+using NootBook.Domain.Dialogues;
+using NootBook.Domain.Notebooks;
+
+namespace NootBook.Application.Learning;
+
+/// <summary>Reads the saved cards in registered notebooks for personal pins, practice, and review.</summary>
+public sealed class StudyCardCatalog(INotebookRepository notebooks)
+{
+    /// <summary>Lists cards with their source and current notebook revision.</summary>
+    public async Task<IReadOnlyList<StudyCardEntry>> ListAsync(IEnumerable<LibraryEntry> library,
+        CancellationToken cancellationToken = default)
+    {
+        var cards = new List<StudyCardEntry>();
+        foreach (var entry in library.DistinctBy(item => item.Directory, StringComparer.OrdinalIgnoreCase))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var notebook = await notebooks.LoadAsync(entry.Directory, cancellationToken);
+            if (notebook is not null && notebook.NotebookId == entry.NotebookId)
+                cards.AddRange(ReadCards(entry, notebook));
+        }
+
+        return cards.OrderBy(card => card.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(card => card.StartMs).ToArray();
+    }
+
+    private static IEnumerable<StudyCardEntry> ReadCards(LibraryEntry entry, Notebook notebook)
+    {
+        var lines = notebook.Dialogues.ToDictionary(line => line.Id);
+        var origins = new Dictionary<Guid, string>();
+        foreach (var source in notebook.Sources)
+        {
+            foreach (var id in source.DialogueOrigins.Keys)
+                origins.TryAdd(id, source.Title);
+            foreach (var id in source.CardIds ?? [])
+                origins.TryAdd(id, source.Title);
+        }
+
+        var saved = notebook.PinCards.Select(card => card.Id).ToHashSet();
+        var expressions = notebook.Expressions.Where(expression => !saved.Contains(expression.Id))
+            .Select(expression => new PinCard(expression.Id, expression.Quote)
+            {
+                Meaning = expression.Meaning,
+                SourceIds = [expression.DialogueId],
+            });
+
+        foreach (var card in notebook.PinCards.Concat(expressions))
+        {
+            var span = card.SourceIds.Select(id => lines.GetValueOrDefault(id)).OfType<Dialogue>().ToArray();
+            var line = span.FirstOrDefault();
+            var audio = card.Audio?.Path ?? (span.Length == 1 && (card.SourceFingerprint is null
+                ? LearningCardSources.MatchesQuote(card.Text, [span[0].OriginalText])
+                : card.SourceFingerprint == LearningCardSources.Fingerprint(span)) ? line?.Audio?.Path : null);
+            if (audio is null && line is not null && card.SourceFingerprint is not null)
+                audio = line.Analysis?.Cards?.FirstOrDefault(suggestion => suggestion.Quote == card.Text &&
+                    suggestion.SourceFingerprint == card.SourceFingerprint)?.Audio?.Path;
+
+            var source = origins.GetValueOrDefault(card.Id) ?? origins.GetValueOrDefault(line?.Id ?? Guid.Empty) ?? entry.Title;
+            var matchesSource = span.Length > 0 && span.Length == card.SourceIds.Count &&
+                (card.SourceFingerprint is null
+                    ? LearningCardSources.MatchesQuote(card.Text, span.Select(d => d.OriginalText).ToArray())
+                    : card.SourceFingerprint == LearningCardSources.Fingerprint(span));
+            yield return new(entry.Directory, notebook.NotebookId, entry.Title, source, card.Id, card.Text,
+                card.Meaning ?? "", card.Example, audio, line?.Range.StartMs, entry.Category ?? "", notebook.Revision)
+            {
+                Card = card,
+                SourceText = matchesSource ? string.Join(' ', span.Select(d => d.OriginalText)) : null,
+            };
+        }
+    }
+}
+
+/// <summary>A saved card and the source information required by study pages.</summary>
+public sealed record StudyCardEntry(string Directory, Guid NotebookId, string Title, string Source, Guid ItemId,
+    string Text, string Explanation, string? Example, string? AudioPath, long? StartMs, string Category, long Revision)
+{
+    /// <summary>Complete saved content for inline reading in the personal collection.</summary>
+    public PinCard? Card { get; init; }
+
+    /// <summary>Current subtitle text only while it still matches the card's saved source.</summary>
+    public string? SourceText { get; init; }
+
+    /// <summary>Explicit source identity when this entry represents a marked sentence.</summary>
+    public Guid? VideoSourceId { get; init; }
+}
