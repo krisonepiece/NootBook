@@ -44,7 +44,7 @@ public partial class StudyLibraryViewModel
         new(PracticeKind.Listening, UiStrings.Get("UiStudyListeningMode")),
     ];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PracticeAvailability), nameof(CanStartPractice))]
+    [NotifyPropertyChangedFor(nameof(PracticeAvailability), nameof(CanStartPractice), nameof(PracticeUnavailableText))]
     public partial PracticeOption? PracticeMode { get; set; }
     /// <summary>Supported short round sizes.</summary>
     public IReadOnlyList<int> RoundSizes { get; } = [3, 5, 10];
@@ -67,6 +67,9 @@ public partial class StudyLibraryViewModel
     public bool CanStartPractice => EligibleCards.Count > 0;
     private IReadOnlyList<StudyResult> EligibleCards => PracticeCards.Where(card =>
         IsToday || CreateQuestion(card, PracticeMode?.Kind ?? PracticeKind.Recall) is not null).ToArray();
+    /// <summary>Why no card fits the chosen exercise, with the listening requirement spelled out.</summary>
+    public string PracticeUnavailableText => UiStrings.Get(PracticeMode?.Kind == PracticeKind.Listening
+        ? "UiPracticeUnavailableListening" : "UiPracticeUnavailable");
     /// <summary>string PracticeAvailability.</summary>
     public string PracticeAvailability => string.Format(UiStrings.Get("UiPracticeAvailability"), EligibleCards.Count,
         Math.Min(RoundSize, EligibleCards.Count), Math.Max(1, Math.Min(RoundSize, EligibleCards.Count)));
@@ -205,7 +208,7 @@ public partial class StudyLibraryViewModel
 
     private async Task LoadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
     {
-        practiceCards = await Task.Run(async () => (await cards.ListAsync(library)).Select(entry => new StudyResult(entry)).ToArray());
+        practiceCards = await Task.Run(async () => StudyResult.WithLinkedMedia(await cards.ListAsync(library)));
         var difficult = await services.Learning.LoadDifficultDialoguesAsync();
         var waiting = new List<StudyResult>();
         foreach (var group in difficult.GroupBy(item => item.NotebookId))
@@ -223,10 +226,11 @@ public partial class StudyLibraryViewModel
                 waiting.Add(new(new StudyCardEntry(entry.Directory, group.Key, entry.Title, source?.Title ?? entry.Title,
                     line.Id, line.OriginalText, line.Translation ?? "", line.OriginalText, line.Audio?.Path,
                     line.Range.StartMs, entry.Category ?? "", notebook.Revision)
-                    { SourceText = line.OriginalText, VideoSourceId = reference.SourceId }));
+                    { SourceText = line.OriginalText, VideoSourceId = reference.SourceId,
+                      EndMs = line.Range.EndMs, MediaSourceId = reference.SourceId }));
             }
         }
-        practiceCards = waiting.Concat(practiceCards).DistinctBy(c => (c.Entry.NotebookId, c.Entry.ItemId)).ToArray();
+        practiceCards = StudyResult.WithLinkedMedia(waiting.Select(item => item.Entry)).Concat(practiceCards).DistinctBy(c => (c.Entry.NotebookId, c.Entry.ItemId)).ToArray();
         if (IsToday)
         {
             var pins = await services.Learning.LoadMyPinsAsync(library.Select(e => e.NotebookId));

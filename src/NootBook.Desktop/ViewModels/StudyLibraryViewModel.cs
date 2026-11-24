@@ -188,17 +188,37 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
 
     private Task PlayAsync(StudyResult? item) => RunAsync(async () =>
     {
-        if (item?.AudioFile is not { } path)
+        if (item is null || !item.HasAudio)
         {
             Status = UiStrings.Get("UiStudyNoAudio");
             return;
         }
         var notebook = await Task.Run(() => services.Notebooks.LoadAsync(item.Entry.Directory));
         if (notebook?.NotebookId != item.Entry.NotebookId || notebook.Revision != item.Entry.Revision)
+        {
             Status = UiStrings.Get("UiNotebookChanged");
+            return;
+        }
+        string? path;
+        try
+        {
+            path = item.AudioFile ?? await PracticeAudioCache.GetAsync(item.Entry);
+        }
+        catch (Exception exception)
+        {
+            Status = string.Format(UiStrings.Get("UiStudyMediaAudioFailed"), UiStrings.ErrorDetail(exception));
+            DesktopDiagnostics.Failure(Status, exception);
+            return;
+        }
+        if (path is null)
+            Status = UiStrings.Get("UiStudyNoAudio");
         else if (active)
             services.AudioPlayer.Play(path);
     });
+
+    /// <summary>Whether playing this card first needs FFmpeg to cut audio from linked media.</summary>
+    internal static bool NeedsMediaCut(StudyResult? item) => item is { AudioFile: null, CanCutFromMedia: true } &&
+        !PracticeAudioCache.Contains(item.Entry);
 
     internal Task RateAsync(ReviewRating rating) => RunAsync(async () =>
     {
@@ -258,7 +278,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
                 .DistinctBy(card => (card.NotebookId, card.ItemId)).ToArray();
             return (Cards: pinnedCards, History: IsReview ? await services.Learning.LoadReviewsAsync() : []);
         });
-        MyPins = result.Cards.Select(card => new StudyResult(card)).ToArray();
+        MyPins = StudyResult.WithLinkedMedia(result.Cards);
         SelectedPin = MyPins.FirstOrDefault(item => item.Entry.NotebookId == selected?.NotebookId &&
             item.Entry.ItemId == selected?.ItemId) ?? MyPins.FirstOrDefault();
         history.Clear();
@@ -369,8 +389,27 @@ public sealed record StudyResult(StudyCardEntry Entry)
     /// <summary>Localized category of the saved card.</summary>
     public string Kind => UiStrings.Get(Entry.Card?.Kind switch { "word" => "UiWord", "sentence" => "UiSentence", _ => "UiPhrase" });
 
-    /// <summary>Whether the original clip is available.</summary>
-    public bool HasAudio => AudioFile is not null;
+    /// <summary>Whether the original audio is available, as a saved clip or from local media linked to the notebook.</summary>
+    public bool HasAudio => AudioFile is not null || CanCutFromMedia;
+
+    /// <summary>Whether the subtitle span can be cut from a local video or audio file linked on this device.</summary>
+    internal bool CanCutFromMedia => Entry is { MediaPath: { Length: > 0 } media, StartMs: { } start, EndMs: { } end } &&
+        start < end && File.Exists(media);
+
+    /// <summary>Wraps catalog entries and resolves each notebook source's linked local media once.</summary>
+    internal static StudyResult[] WithLinkedMedia(IEnumerable<StudyCardEntry> entries)
+    {
+        var links = new Dictionary<(Guid, Guid), string?>();
+        return entries.Select(entry =>
+        {
+            if (entry.EndMs is null)
+                return new StudyResult(entry);
+            var key = (entry.NotebookId, entry.MediaSourceId ?? Guid.Empty);
+            if (!links.TryGetValue(key, out var media))
+                links[key] = media = LocalVideoLinks.Find(key.Item1, key.Item2)?.Path;
+            return new StudyResult(media is null ? entry : entry with { MediaPath = media });
+        }).ToArray();
+    }
 
     internal string? AudioFile
     {

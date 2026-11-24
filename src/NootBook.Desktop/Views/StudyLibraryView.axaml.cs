@@ -17,6 +17,16 @@ public partial class StudyLibraryView : UserControl
     /// <summary>Creates the study view.</summary>
     public StudyLibraryView() => InitializeComponent();
 
+    private async void OnPlayPinned(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not StudyLibraryViewModel study || sender is not Button { Tag: StudyResult card } ||
+            TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        if (StudyLibraryViewModel.NeedsMediaCut(card) && !await MediaRuntimeView.EnsureAudioExtractionAsync(owner))
+            return;
+        await study.PlayPinnedCommand.ExecuteAsync(null);
+    }
+
     private async void OnBackup(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not StudyLibraryViewModel study || TopLevel.GetTopLevel(this) is not Window owner)

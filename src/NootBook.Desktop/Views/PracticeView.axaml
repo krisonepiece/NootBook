@@ -70,7 +70,7 @@
                                 </StackPanel>
                             </StackPanel>
                             <CheckBox Content="{DynamicResource UiPracticeActiveAnswering}" IsChecked="{Binding ActiveAnswering}" />
-                            <TextBlock Text="{DynamicResource UiPracticeUnavailable}" Classes="muted" IsVisible="{Binding !CanStartPractice}" />
+                            <TextBlock Text="{Binding PracticeUnavailableText}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !CanStartPractice}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -99,7 +99,7 @@
                         <StackPanel Spacing="8">
                             <TextBlock Text="{Binding PracticeInstruction}" Classes="muted" />
                             <TextBlock Text="{Binding PracticePrompt}" FontSize="24" LineHeight="34" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <Button Command="{Binding PlayPracticeCommand}" IsEnabled="{Binding !IsBusy}"
+                            <Button Click="OnPlayOriginal" Tag="{Binding Session.Card}" IsEnabled="{Binding !IsBusy}"
                                     IsVisible="{Binding Session.Card.HasAudio, FallbackValue=False}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" />

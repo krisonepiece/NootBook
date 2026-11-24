@@ -280,11 +280,16 @@ public sealed class StudyLibraryTests : IDisposable
         var catalog = new StudyCardCatalog(repository);
         var current = Assert.Single(await catalog.ListAsync([entry]));
         Assert.Equal(source.OriginalText, current.SourceText);
+        // The span lets listening practice cut audio from a linked video when the notebook has no clip.
+        Assert.Equal(0, current.StartMs);
+        Assert.Equal(1000, current.EndMs);
+        Assert.Equal(Guid.Empty, current.MediaSourceId);
         Assert.Equal(card.Pattern, current.Card!.Pattern);
         Assert.Equal(card.DictionaryForm, current.Card.DictionaryForm);
         await repository.SaveAsync(directory, notebook with { Revision = 1, Dialogues = [source with { OriginalText = "I stayed home." }] });
         var changed = Assert.Single(await catalog.ListAsync([entry]));
         Assert.Null(changed.SourceText);
+        Assert.Null(changed.EndMs);
         Assert.Equal(card.Usage, changed.Card!.Usage);
     }
 

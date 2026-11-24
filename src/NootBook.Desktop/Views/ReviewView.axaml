@@ -38,7 +38,7 @@
                         <StackPanel Margin="24,20,24,16" Spacing="16">
                             <TextBlock Text="{Binding ReviewCard.CollectionSourceLabel, FallbackValue=''}" Classes="muted" />
                             <TextBlock Text="{Binding ReviewPrompt}" FontSize="24" LineHeight="34" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <Button Command="{Binding PlayReviewCommand}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding ReviewCard.HasAudio, FallbackValue=False}">
+                            <Button Click="OnPlayOriginal" Tag="{Binding ReviewCard}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding ReviewCard.HasAudio, FallbackValue=False}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" />
                                     <TextBlock Text="{DynamicResource UiPlayOriginal}" />

@@ -329,6 +329,8 @@
     "UiStudySourceFilter": "Filter by source",
     "UiStudyAllSources": "All sources",
     "UiStudyNoAudio": "Original audio is unavailable for this item.",
+    "UiStudyMediaAudioFailed": "Could not cut the original audio from the linked video: {0}",
+    "UiPracticeUnavailableListening": "No card in this source has original audio yet. Listening needs a saved audio clip, or a local video linked in Video study.",
     "UiStudyReview": "Daily review",
     "UiStudyListeningMode": "Listening mode",
     "UiStudyListenPrompt": "Listen to the original audio, then reveal the answer.",

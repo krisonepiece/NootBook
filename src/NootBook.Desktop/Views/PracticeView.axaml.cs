@@ -27,6 +27,17 @@ public partial class PracticeView : UserControl
         finally { button.IsEnabled = true; }
     }
 
+    private async void OnPlayOriginal(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not StudyLibraryViewModel study || sender is not Button { Tag: StudyResult card } ||
+            TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        // Cards without a saved clip are cut from the linked video, which needs FFmpeg the first time.
+        if (StudyLibraryViewModel.NeedsMediaCut(card) && !await MediaRuntimeView.EnsureAudioExtractionAsync(owner))
+            return;
+        await study.PlayPracticeCommand.ExecuteAsync(null);
+    }
+
     private async void OnResponseLostFocus(object? sender, RoutedEventArgs e)
     {
         if (DataContext is StudyLibraryViewModel { Session: not null, IsBusy: false } model)

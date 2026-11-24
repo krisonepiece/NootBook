@@ -83,7 +83,7 @@
                                                 ToolTip.Tip="{DynamicResource UiOpenPinSource}" AutomationProperties.Name="{DynamicResource UiOpenPinSource}">
                                             <PathIcon Data="{StaticResource IconGoSource}" Width="20" Height="20" />
                                         </Button>
-                                    <Button Classes="actionIcon" Command="{Binding PlayPinnedCommand}"
+                                    <Button Classes="actionIcon" Click="OnPlayPinned" Tag="{Binding SelectedPin}"
                                             IsEnabled="{Binding !IsBusy}" IsVisible="{Binding SelectedPin.HasAudio, FallbackValue=False}"
                                             ToolTip.Tip="{DynamicResource UiPlayOriginal}" AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
                                         <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />

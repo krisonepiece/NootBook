@@ -30,10 +30,14 @@ public sealed class StudyCardCatalog(INotebookRepository notebooks)
     {
         var lines = notebook.Dialogues.ToDictionary(line => line.Id);
         var origins = new Dictionary<Guid, string>();
+        var mediaSources = new Dictionary<Guid, Guid>();
         foreach (var source in notebook.Sources)
         {
             foreach (var id in source.DialogueOrigins.Keys)
+            {
                 origins.TryAdd(id, source.Title);
+                mediaSources.TryAdd(id, source.Id);
+            }
             foreach (var id in source.CardIds ?? [])
                 origins.TryAdd(id, source.Title);
         }
@@ -67,6 +71,8 @@ public sealed class StudyCardCatalog(INotebookRepository notebooks)
             {
                 Card = card,
                 SourceText = matchesSource ? string.Join(' ', span.Select(d => d.OriginalText)) : null,
+                EndMs = matchesSource ? span.Max(d => d.Range.EndMs) : null,
+                MediaSourceId = line is null ? null : mediaSources.GetValueOrDefault(line.Id),
             };
         }
     }
@@ -84,4 +90,13 @@ public sealed record StudyCardEntry(string Directory, Guid NotebookId, string Ti
 
     /// <summary>Explicit source identity when this entry represents a marked sentence.</summary>
     public Guid? VideoSourceId { get; init; }
+
+    /// <summary>End of the matching subtitle span, used to cut audio from linked media when no clip was saved.</summary>
+    public long? EndMs { get; init; }
+
+    /// <summary>Notebook source that holds the first subtitle line; <see cref="Guid.Empty"/> for a single-source notebook.</summary>
+    public Guid? MediaSourceId { get; init; }
+
+    /// <summary>Local media linked on this device, resolved by the desktop app. Never stored in notebooks.</summary>
+    public string? MediaPath { get; init; }
 }

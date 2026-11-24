@@ -329,6 +329,8 @@
     "UiStudySourceFilter": "來源篩選",
     "UiStudyAllSources": "所有來源",
     "UiStudyNoAudio": "這筆內容沒有可播放的原聲。",
+    "UiStudyMediaAudioFailed": "無法從連結的影片擷取原聲：{0}",
+    "UiPracticeUnavailableListening": "這個來源的學習卡都還沒有原聲。聽辨需要已擷取的原聲片段，或在影片學習中連結本機影片。",
     "UiStudyReview": "每日複習",
     "UiStudyListeningMode": "聽辨模式",
     "UiStudyListenPrompt": "先聽原聲，再揭曉答案。",

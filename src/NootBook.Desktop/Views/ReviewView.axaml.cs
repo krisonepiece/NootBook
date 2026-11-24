@@ -27,6 +27,16 @@ public partial class ReviewView : UserControl
         }
     }
 
+    private async void OnPlayOriginal(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not StudyLibraryViewModel study || sender is not Button { Tag: StudyResult card } ||
+            TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        if (StudyLibraryViewModel.NeedsMediaCut(card) && !await MediaRuntimeView.EnsureAudioExtractionAsync(owner))
+            return;
+        await study.PlayReviewCommand.ExecuteAsync(null);
+    }
+
     private async void OnRate(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string value } && Enum.TryParse<ReviewRating>(value, out var rating) &&
