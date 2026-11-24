@@ -195,8 +195,15 @@ public partial class StudyLibraryViewModel
         PracticeKind.Listening => "UiPracticeInstructionListening",
         _ => "UiPracticeInstructionRecall",
     });
+    /// <summary>The original text when the answer is typed into one blank per letter; null keeps the free text box.</summary>
+    public string? PracticeSlotAnswer => ActiveAnswering && Session is { Question.Kind: PracticeKind.Reverse or PracticeKind.Cloze or PracticeKind.Listening } current &&
+        LetterSlots.Supports(current.Card.Entry.Text) ? current.Card.Entry.Text : null;
+    /// <summary>Whether the answer is typed into letter slots.</summary>
+    public bool UseLetterSlots => PracticeSlotAnswer is not null;
     /// <summary>Short response guidance appropriate to the chosen task.</summary>
-    public string PracticeResponseHelp => UiStrings.Get(Session?.Question.Kind switch
+    public string PracticeResponseHelp => UiStrings.Get(UseLetterSlots
+        ? Session?.Question.Kind == PracticeKind.Listening ? "UiPracticeResponseSlotsListening" : "UiPracticeResponseSlots"
+        : Session?.Question.Kind switch
     {
         PracticeKind.Listening => "UiPracticeResponseListening",
         PracticeKind.Cloze => "UiPracticeResponseCloze",
@@ -603,7 +610,8 @@ public partial class StudyLibraryViewModel
             nameof(PracticeMeaningCue), nameof(PracticeSubtitleTranslation), nameof(CanPlayPracticeSlowly), nameof(ShowPracticeResponseReview),
             nameof(PracticeNextIndependent), nameof(PracticeNextWithHelp), nameof(PracticeNextNotYet), nameof(ShowPracticeNextReview),
             nameof(PracticeIndependentTip), nameof(PracticeIndependentCount), nameof(PracticeWithHelpCount), nameof(PracticeNotYetCount),
-            nameof(PracticeViewedCount), nameof(HasAssessedPractice), nameof(PracticeViewedSummary), nameof(ShowPracticeNextButton), nameof(ShowPracticeAudio) })
+            nameof(PracticeViewedCount), nameof(HasAssessedPractice), nameof(PracticeViewedSummary), nameof(ShowPracticeNextButton), nameof(ShowPracticeAudio),
+            nameof(PracticeSlotAnswer), nameof(UseLetterSlots), nameof(PracticeResponseHelp) })
             OnPropertyChanged(property);
     }
     [RelayCommand]

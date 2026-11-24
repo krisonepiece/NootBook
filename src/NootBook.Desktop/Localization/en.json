@@ -1066,6 +1066,8 @@
     "UiPracticeResponseCloze": "Enter only the missing words.",
     "UiPracticeResponseOpen": "Write or say your answer, then check it.",
     "UiPracticeAssessShort": "Did you get it?",
+    "UiPracticeResponseSlots": "Type one letter per blank. A full word moves on by itself. Press Enter to check.",
+    "UiPracticeResponseSlotsListening": "Type the words you hear into the blanks. Press Space to skip a word, then Enter to check.",
     "UiPracticeListenPrompt": "Listen to this line",
     "UiPracticeReveal": "Check answer",
     "UiPracticeRevealTip": "Shortcut: Ctrl+Enter",

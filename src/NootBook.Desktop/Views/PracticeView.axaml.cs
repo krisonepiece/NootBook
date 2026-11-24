@@ -29,7 +29,11 @@ public partial class PracticeView : UserControl
     private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(StudyLibraryViewModel.Session) && watched is { Session: not null, ShowPracticeInput: true })
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => ResponseBox.Focus(), Avalonia.Threading.DispatcherPriority.Background);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (watched?.UseLetterSlots == true) ResponseSlots.FocusInput();
+                else ResponseBox.Focus();
+            }, Avalonia.Threading.DispatcherPriority.Background);
         if (e.PropertyName == nameof(StudyLibraryViewModel.PracticeAnswerShown) && watched is { PracticeAnswerShown: true, ActiveAnswering: true })
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 Ratings.Children.OfType<Button>().FirstOrDefault(button => button.IsEffectivelyEnabled)?.Focus(),
@@ -99,6 +103,12 @@ public partial class PracticeView : UserControl
             return false;
         // Cards without a saved clip are cut from the linked video, which needs FFmpeg the first time.
         return !(slow || StudyLibraryViewModel.NeedsMediaCut(card)) || await MediaRuntimeView.EnsureAudioExtractionAsync(owner);
+    }
+
+    private async void OnSlotsSubmitted(object? sender, EventArgs e)
+    {
+        if (DataContext is StudyLibraryViewModel { Session: not null, IsBusy: false, PracticeAnswerShown: false } model)
+            await model.RevealPracticeAnswerCommand.ExecuteAsync(null);
     }
 
     private async void OnResponseLostFocus(object? sender, RoutedEventArgs e)

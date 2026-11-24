@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NootBook.Desktop.ViewModels"
+             xmlns:views="using:NootBook.Desktop.Views"
              x:Class="NootBook.Desktop.Views.PracticeView" x:DataType="vm:StudyLibraryViewModel">
     <UserControl.Styles>
         <Style Selector="Border.practiceCard">
@@ -151,7 +152,10 @@
                         <!-- Answering: free response, progressive hints and, at the last hint, four choices. -->
                         <StackPanel Spacing="8" IsVisible="{Binding ShowPracticeInput}">
                             <TextBlock Text="{DynamicResource UiPracticeResponse}" FontWeight="SemiBold" />
-                            <TextBox x:Name="ResponseBox" Text="{Binding PracticeResponse, Mode=TwoWay}"
+                            <views:LetterSlotInput x:Name="ResponseSlots" Answer="{Binding PracticeSlotAnswer}" Text="{Binding PracticeResponse, Mode=TwoWay}"
+                                                   IsVisible="{Binding UseLetterSlots}" Submitted="OnSlotsSubmitted" LostFocus="OnResponseLostFocus"
+                                                   AutomationProperties.Name="{DynamicResource UiPracticeResponse}" />
+                            <TextBox x:Name="ResponseBox" Text="{Binding PracticeResponse, Mode=TwoWay}" IsVisible="{Binding !UseLetterSlots}"
                                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="80" MaxLength="8000"
                                      FontSize="16" Padding="12,8" ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" LostFocus="OnResponseLostFocus"
                                      AutomationProperties.Name="{DynamicResource UiPracticeResponse}" />

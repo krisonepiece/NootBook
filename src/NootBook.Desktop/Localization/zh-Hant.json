@@ -1066,6 +1066,8 @@
     "UiPracticeResponseCloze": "只需填入空格缺少的詞句。",
     "UiPracticeResponseOpen": "寫下或唸出你的答案，再對答案。",
     "UiPracticeAssessShort": "這題你想起來了嗎？",
+    "UiPracticeResponseSlots": "依底線格逐字填入英文，填滿一個字會自動跳下一個字，按 Enter 對答案。",
+    "UiPracticeResponseSlotsListening": "依底線格填入聽到的字，沒聽出來的字按空白鍵略過，按 Enter 對答案。",
     "UiPracticeListenPrompt": "仔細聽這一句",
     "UiPracticeReveal": "對答案",
     "UiPracticeRevealTip": "快捷鍵 Ctrl+Enter",
