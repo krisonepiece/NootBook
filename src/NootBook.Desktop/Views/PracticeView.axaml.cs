@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using NootBook.Desktop.ViewModels;
 
@@ -8,7 +9,59 @@ namespace NootBook.Desktop.Views;
 public partial class PracticeView : UserControl
 {
     /// <summary>Creates the practice surface using native Fluent controls.</summary>
-    public PracticeView() => InitializeComponent();
+    public PracticeView()
+    {
+        InitializeComponent();
+        // Tunnel so shortcuts are seen before the answer box consumes Ctrl+Enter as a new line.
+        AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel, handledEventsToo: true);
+        DataContextChanged += (_, _) =>
+        {
+            if (watched is not null) watched.PropertyChanged -= OnModelChanged;
+            watched = DataContext as StudyLibraryViewModel;
+            if (watched is not null) watched.PropertyChanged += OnModelChanged;
+        };
+    }
+
+    private StudyLibraryViewModel? watched;
+
+    // The answer box disappears on reveal, so focus moves to the ratings and the 1/2/3 keys keep working;
+    // each new question puts the cursor back in the answer box.
+    private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(StudyLibraryViewModel.Session) && watched is { Session: not null, ShowPracticeInput: true })
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ResponseBox.Focus(), Avalonia.Threading.DispatcherPriority.Background);
+        if (e.PropertyName == nameof(StudyLibraryViewModel.PracticeAnswerShown) && watched is { PracticeAnswerShown: true, ActiveAnswering: true })
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                Ratings.Children.OfType<Button>().FirstOrDefault(button => button.IsEffectivelyEnabled)?.Focus(),
+                Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private async void OnShortcut(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not StudyLibraryViewModel { Session: not null, IsBusy: false } study)
+            return;
+        // Physical keys, because an active Chinese or Japanese IME reports these presses as ImeProcessed.
+        if (e.PhysicalKey is PhysicalKey.Enter or PhysicalKey.NumPadEnter && e.KeyModifiers == KeyModifiers.Control && !study.PracticeAnswerShown)
+        {
+            e.Handled = true;
+            await study.RevealPracticeAnswerCommand.ExecuteAsync(null);
+            return;
+        }
+        // Digits rate only once the answer is shown, when the answer box is no longer on screen.
+        if (!study.PracticeAnswerShown || !study.ActiveAnswering || e.KeyModifiers != KeyModifiers.None)
+            return;
+        var rating = e.PhysicalKey switch
+        {
+            PhysicalKey.Digit1 or PhysicalKey.NumPad1 when study.CanAssessIndependently => "Independent",
+            PhysicalKey.Digit2 or PhysicalKey.NumPad2 => "WithHelp",
+            PhysicalKey.Digit3 or PhysicalKey.NumPad3 => "NotYet",
+            _ => null,
+        };
+        if (rating is null)
+            return;
+        e.Handled = true;
+        await study.RatePracticeCommand.ExecuteAsync(rating);
+    }
 
     private async void OnReturnToVideo(object? sender, RoutedEventArgs e)
     {
@@ -29,13 +82,23 @@ public partial class PracticeView : UserControl
 
     private async void OnPlayOriginal(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not StudyLibraryViewModel study || sender is not Button { Tag: StudyResult card } ||
-            TopLevel.GetTopLevel(this) is not Window owner)
-            return;
+        if (DataContext is StudyLibraryViewModel study && await CanPlayAsync(sender))
+            await study.PlayPracticeCommand.ExecuteAsync(null);
+    }
+
+    private async void OnPlaySlowly(object? sender, RoutedEventArgs e)
+    {
+        // Slowing a clip always needs FFmpeg, even when the clip itself is saved.
+        if (DataContext is StudyLibraryViewModel study && await CanPlayAsync(sender, slow: true))
+            await study.PlayPracticeSlowlyCommand.ExecuteAsync(null);
+    }
+
+    private async Task<bool> CanPlayAsync(object? sender, bool slow = false)
+    {
+        if (sender is not Button { Tag: StudyResult card } || TopLevel.GetTopLevel(this) is not Window owner)
+            return false;
         // Cards without a saved clip are cut from the linked video, which needs FFmpeg the first time.
-        if (StudyLibraryViewModel.NeedsMediaCut(card) && !await MediaRuntimeView.EnsureAudioExtractionAsync(owner))
-            return;
-        await study.PlayPracticeCommand.ExecuteAsync(null);
+        return !(slow || StudyLibraryViewModel.NeedsMediaCut(card)) || await MediaRuntimeView.EnsureAudioExtractionAsync(owner);
     }
 
     private async void OnResponseLostFocus(object? sender, RoutedEventArgs e)

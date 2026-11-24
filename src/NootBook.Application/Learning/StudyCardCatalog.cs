@@ -72,6 +72,8 @@ public sealed class StudyCardCatalog(INotebookRepository notebooks)
                 Card = card,
                 SourceText = matchesSource ? string.Join(' ', span.Select(d => d.OriginalText)) : null,
                 EndMs = matchesSource ? span.Max(d => d.Range.EndMs) : null,
+                SourceTranslation = matchesSource && span.Any(d => !string.IsNullOrWhiteSpace(d.Translation))
+                    ? string.Join(' ', span.Select(d => d.Translation?.Trim()).Where(text => !string.IsNullOrEmpty(text))) : null,
                 MediaSourceId = line is null ? null : mediaSources.GetValueOrDefault(line.Id),
             };
         }
@@ -90,6 +92,9 @@ public sealed record StudyCardEntry(string Directory, Guid NotebookId, string Ti
 
     /// <summary>Explicit source identity when this entry represents a marked sentence.</summary>
     public Guid? VideoSourceId { get; init; }
+
+    /// <summary>Translation subtitles of the source span, only while the span still matches the card.</summary>
+    public string? SourceTranslation { get; init; }
 
     /// <summary>End of the matching subtitle span, used to cut audio from linked media when no clip was saved.</summary>
     public long? EndMs { get; init; }

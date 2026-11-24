@@ -190,7 +190,7 @@ public sealed class StudyLibraryTests : IDisposable
         practice.PracticeCard = Assert.Single(practice.PracticeCards, item => item.Entry.ItemId == card.Id);
         practice.PracticeMode = Assert.Single(practice.PracticeModes, mode => mode.Kind == PracticeKind.Cloze);
         await practice.StartPracticeCommand.ExecuteAsync(null);
-        Assert.Equal("I did it ____.", practice.PracticePrompt);
+        Assert.Equal("I did it ____ ____.", practice.PracticePrompt); // One blank per word of "on purpose".
         Assert.False(practice.IsChoosingPractice);
         Assert.False(practice.PracticeAnswerShown);
         await practice.RevealPracticeAnswerCommand.ExecuteAsync(null);

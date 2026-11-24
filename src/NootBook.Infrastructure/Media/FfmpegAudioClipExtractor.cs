@@ -42,6 +42,36 @@ public sealed class FfmpegAudioClipExtractor(string ffmpegPath, IMediaProbe prob
         }
     }
 
+    /// <summary>Writes a slower or faster copy of a clip without changing its pitch.</summary>
+    /// <param name="inputPath">Source clip.</param>
+    /// <param name="outputPath">WAV file to write; replaced only after FFmpeg succeeds.</param>
+    /// <param name="tempo">Playback rate between 0.5 and 2.</param>
+    /// <param name="cancellationToken">Cancels FFmpeg.</param>
+    public async Task ChangeTempoAsync(string inputPath, string outputPath, double tempo, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(tempo, 0.5);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(tempo, 2);
+        var output = Path.GetFullPath(outputPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        var temporary = $"{output}.{Guid.NewGuid():N}.tmp.wav";
+        try
+        {
+            await MediaProcess.RunAsync(ffmpegPath,
+            [
+                "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", Path.GetFullPath(inputPath),
+                "-filter:a", $"atempo={tempo.ToString("0.###", CultureInfo.InvariantCulture)}", "-c:a", "pcm_s16le", temporary,
+            ], cancellationToken);
+            File.Move(temporary, output, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
     private static List<string> BuildArguments(AudioClipRequest request, string outputPath)
     {
         List<string> arguments =

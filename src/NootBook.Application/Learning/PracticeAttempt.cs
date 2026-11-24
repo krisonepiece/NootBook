@@ -28,7 +28,7 @@ public sealed record PracticeItem(Guid NotebookId, Guid CardId, long Revision, P
 /// <summary>A small resumable round containing only private progress and stable content IDs.</summary>
 public sealed record PracticeRound(Guid Id, PracticeItem[] Items, PracticeAttempt[] Attempts,
     bool ActiveAnswering, string Response = "", bool UsedHint = false, bool Revealed = false,
-    PracticeOutcome? Outcome = null)
+    PracticeOutcome? Outcome = null, int HintLevel = 0)
 {
     /// <summary>Whether every planned item has been completed.</summary>
     public bool Complete => Attempts.Length >= Items.Length;

@@ -186,7 +186,10 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
     [RelayCommand]
     private Task PlayReviewAsync() => PlayAsync(ReviewCard);
 
-    private Task PlayAsync(StudyResult? item) => RunAsync(async () =>
+    /// <summary>Playback rate of the slow listening button.</summary>
+    internal const double SlowTempo = 0.75;
+
+    private Task PlayAsync(StudyResult? item, double tempo = 1) => RunAsync(async () =>
     {
         if (item is null || !item.HasAudio)
         {
@@ -203,6 +206,8 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         try
         {
             path = item.AudioFile ?? await PracticeAudioCache.GetAsync(item.Entry);
+            if (path is not null && tempo != 1)
+                path = await PracticeAudioCache.SlowAsync(path, tempo);
         }
         catch (Exception exception)
         {

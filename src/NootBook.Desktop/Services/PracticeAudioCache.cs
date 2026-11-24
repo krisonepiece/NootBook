@@ -43,6 +43,27 @@ internal static class PracticeAudioCache
         finally { Gate.Release(); }
     }
 
+    /// <summary>Whether FFmpeg and ffprobe are installed, so clips can be cut or slowed without asking.</summary>
+    internal static bool ToolsReady => MediaExecutable.Find(MediaToolLocator.Resolve("ffmpeg")) is not null &&
+        MediaExecutable.Find(MediaToolLocator.Resolve("ffprobe")) is not null;
+
+    /// <summary>Returns a cached copy of <paramref name="clip"/> played at <paramref name="tempo"/>.</summary>
+    internal static async Task<string> SlowAsync(string clip, double tempo, CancellationToken token = default)
+    {
+        var info = new FileInfo(clip);
+        var key = Sha256.OfText($"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{tempo}")[..16];
+        var path = Path.Combine(Root, "slow", $"{key}.wav");
+        await Gate.WaitAsync(token);
+        try
+        {
+            if (!File.Exists(path))
+                await new FfmpegAudioClipExtractor(MediaToolLocator.Resolve("ffmpeg"), new FfprobeMediaProbe(MediaToolLocator.Resolve("ffprobe")))
+                    .ChangeTempoAsync(clip, path, tempo, token);
+            return path;
+        }
+        finally { Gate.Release(); }
+    }
+
     // The file name follows the media identity and span, so an edited subtitle time or a relinked video cuts a new clip.
     private static string? PathFor(StudyCardEntry entry)
     {

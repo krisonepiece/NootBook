@@ -89,6 +89,33 @@ public sealed class PracticeExperienceTests : IDisposable
     }
 
     [Fact]
+    public async Task ClozeShowsMeaning_HintsStepUpToChoices_AndRatingMovesOn()
+    {
+        using var services = await CreateServicesAsync();
+        var model = await OpenAsync(services);
+        model.RoundSize = 3;
+        model.PracticeMode = model.PracticeModes.Single(m => m.Kind == PracticeKind.Cloze);
+        await model.StartPracticeCommand.ExecuteAsync(null);
+        Assert.Contains(model.Session!.Card.Entry.Explanation, model.PracticeMeaningCue);
+        Assert.Equal("Use ____ ____ here.", model.PracticePrompt);
+
+        while (model.CanUsePracticeHint)
+            await model.UsePracticeHintCommand.ExecuteAsync(null);
+        Assert.True(model.ShowPracticeChoices);
+        Assert.Equal(4, model.PracticeChoices.Count);
+        await model.ChoosePracticeAnswerCommand.ExecuteAsync(model.Session.Card.Entry.Text);
+        Assert.True(model.PracticeAnswerShown);
+        Assert.NotNull(model.PracticeFeedback);
+        Assert.False(model.CanAssessIndependently);
+
+        await model.RatePracticeCommand.ExecuteAsync("Independent");
+        Assert.Contains("2", model.PracticeProgress);
+        Assert.False(model.PracticeAnswerShown);
+        Assert.Equal(0, model.PracticeHintLevel);
+        Assert.Equal(PracticeOutcome.WithHelp, Assert.Single(await services.Learning.LoadPracticeAttemptsAsync()).Outcome);
+    }
+
+    [Fact]
     public async Task MissingAudio_HasNoListeningTasks_AndChangedNotebookCannotResume()
     {
         using var services = await CreateServicesAsync();

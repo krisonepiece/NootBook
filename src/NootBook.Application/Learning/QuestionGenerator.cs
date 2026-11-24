@@ -36,9 +36,13 @@ public static class QuestionGenerator
         };
     }
 
-    private static string? Mask(string example, string phrase)
+    /// <summary>Hides each whole occurrence of <paramref name="phrase"/>, one blank per word; null when it is absent.</summary>
+    public static string? Mask(string example, string phrase)
     {
         var result = new System.Text.StringBuilder(example.Length);
+        // One blank per word shows the shape of the missing phrase without revealing it.
+        var blank = string.Join(' ', Enumerable.Repeat("____",
+            Math.Max(1, phrase.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length)));
         var copied = 0;
         for (var index = 0; (index = example.IndexOf(phrase, index, StringComparison.OrdinalIgnoreCase)) >= 0; index += phrase.Length)
         {
@@ -47,7 +51,7 @@ public static class QuestionGenerator
                 (end < example.Length && char.IsAsciiLetterOrDigit(example[end]) && char.IsAsciiLetterOrDigit(phrase[^1])))
                 continue;
             result.Append(example, copied, index - copied);
-            result.Append("____");
+            result.Append(blank);
             copied = end;
         }
         return copied == 0 ? null : result.Append(example, copied, example.Length - copied).ToString();

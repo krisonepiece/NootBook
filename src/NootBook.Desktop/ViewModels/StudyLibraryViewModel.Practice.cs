@@ -25,6 +25,8 @@ public partial class StudyLibraryViewModel
     private PracticeRound? round;
     private PracticeRound? resumableRound;
     private Dictionary<(Guid NotebookId, Guid CardId), Guid?> todayReviews = [];
+    private IReadOnlyDictionary<(Guid NotebookId, Guid CardId), ReviewProgress> todayProgress =
+        new Dictionary<(Guid NotebookId, Guid CardId), ReviewProgress>();
     private string PracticeSlot => IsToday ? "today" : "practice";
 
     /// <summary>Cards in the selected practice source.</summary>
@@ -93,11 +95,63 @@ public partial class StudyLibraryViewModel
     public partial string PracticeResponse { get; set; } = "";
     [ObservableProperty]
     public partial string? PracticeFeedback { get; private set; }
+    private IReadOnlyList<PracticeHintStep> hintSteps = [];
+    /// <summary>Hint steps revealed for the current question.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanUsePracticeHint), nameof(ShowPracticeHint))]
-    public partial string? PracticeHint { get; private set; }
+    [NotifyPropertyChangedFor(nameof(CanUsePracticeHint), nameof(ShowPracticeHint), nameof(PracticeHints), nameof(PracticeChoices),
+        nameof(ShowPracticeChoices), nameof(PracticeHintLabel))]
+    public partial int PracticeHintLevel { get; private set; }
     /// <summary>Hints are relevant before revealing the reference answer.</summary>
-    public bool ShowPracticeHint => !PracticeAnswerShown && !string.IsNullOrEmpty(PracticeHint);
+    public bool ShowPracticeHint => !PracticeAnswerShown && PracticeHints.Count > 0;
+    /// <summary>Revealed text cues, weakest first.</summary>
+    public IReadOnlyList<PracticeHintView> PracticeHints => hintSteps.Take(PracticeHintLevel)
+        .Where(step => step.Kind != PracticeHintKind.Choice).Select(step => step.Kind == PracticeHintKind.Structure
+            ? new PracticeHintView(UiStrings.Get("UiPracticeHintStructure"),
+                string.Format(UiStrings.Get("UiPracticeHintWords"), step.Text, step.WordCount))
+            : new PracticeHintView(UiStrings.Get(Session?.Question.Kind == PracticeKind.Listening
+                ? "UiPracticeHintMeaning" : "UiPracticeHintContext"), step.Text)).ToArray();
+    /// <summary>Four choices once the last hint step is reached.</summary>
+    public IReadOnlyList<string> PracticeChoices => hintSteps.Take(PracticeHintLevel)
+        .FirstOrDefault(step => step.Kind == PracticeHintKind.Choice)?.Choices ?? [];
+    /// <summary>Whether answer choices are offered for the current question.</summary>
+    public bool ShowPracticeChoices => !PracticeAnswerShown && PracticeChoices.Count > 0;
+    /// <summary>Hint button text with the next step number.</summary>
+    public string PracticeHintLabel => string.Format(UiStrings.Get("UiPracticeHintStep"),
+        Math.Min(PracticeHintLevel + 1, Math.Max(1, hintSteps.Count)), Math.Max(1, hintSteps.Count));
+    /// <summary>Meaning shown beside a cloze blank, so the sentence can be completed from its sense.</summary>
+    public string? PracticeMeaningCue => Session is { Question.Kind: PracticeKind.Cloze, Card.Entry.Explanation: { Length: > 0 } meaning }
+        ? string.Format(UiStrings.Get("UiPracticeClozeMeaning"), meaning) : null;
+    /// <summary>Subtitle translation of the source line, shown with a revealed listening answer.</summary>
+    public string? PracticeSubtitleTranslation => PracticeAnswerShown && Session is
+        { Question.Kind: PracticeKind.Listening, Card.Entry.SourceTranslation: { Length: > 0 } translation }
+        ? string.Format(UiStrings.Get("UiPracticeSubtitleTranslation"), translation) : null;
+    /// <summary>Audio is offered unless it would read out a hidden original before the answer is shown.</summary>
+    public bool ShowPracticeAudio => Session is { Card.HasAudio: true } current &&
+        (PracticeAnswerShown || current.Question.Kind is PracticeKind.Recall or PracticeKind.Listening);
+    /// <summary>Whether the current question plays its audio, so the slow button applies.</summary>
+    public bool CanPlayPracticeSlowly => Session?.Card.HasAudio == true;
+    /// <summary>The learner's written response, shown above the reference once revealed.</summary>
+    public bool ShowPracticeResponseReview => PracticeAnswerShown && ActiveAnswering && !string.IsNullOrWhiteSpace(PracticeResponse);
+    /// <summary>When the scheduled review would come back for each rating; empty for free practice.</summary>
+    public string? PracticeNextIndependent => NextReviewLabel(ReviewRating.Good);
+    /// <summary>Next review for an assisted answer.</summary>
+    public string? PracticeNextWithHelp => NextReviewLabel(ReviewRating.Hard);
+    /// <summary>Next review for a card not yet recalled.</summary>
+    public string? PracticeNextNotYet => NextReviewLabel(ReviewRating.Again);
+    /// <summary>Whether rating buttons can show their next review date.</summary>
+    public bool ShowPracticeNextReview => PracticeNextIndependent is not null;
+    /// <summary>Tooltip for the disabled independent rating once a hint was used.</summary>
+    public string PracticeIndependentTip => UiStrings.Get(PracticeUsedHint ? "UiPracticeIndependentLocked" : "UiPracticeIndependentTip");
+
+    private string? NextReviewLabel(ReviewRating rating)
+    {
+        if (round is not { Complete: false } current || !current.Items[current.Attempts.Length].ScheduledReview ||
+            Session is not { Card.Entry: var card })
+            return null;
+        var previous = todayProgress.GetValueOrDefault((card.NotebookId, card.ItemId))?.LastReview;
+        var days = ReviewScheduler.Record(Guid.Empty, card.NotebookId, card.ItemId, DateTimeOffset.UtcNow, rating, previous).IntervalDays;
+        return days == 0 ? UiStrings.Get("UiPracticeNextToday") : string.Format(UiStrings.Get("UiPracticeNextDays"), days);
+    }
     /// <summary>Whether this response was assisted, including a resumed response.</summary>
     public bool PracticeUsedHint => round?.UsedHint == true;
     /// <summary>Independent recall is unavailable once a hint has been used.</summary>
@@ -124,7 +178,7 @@ public partial class StudyLibraryViewModel
     /// <summary>bool ShowPracticeInput.</summary>
     public bool ShowPracticeInput => ActiveAnswering && !PracticeAnswerShown;
     /// <summary>string? PracticePrompt.</summary>
-    public string? PracticePrompt => Session is { } current ? current.Question.Prompt ?? UiStrings.Get("UiStudyListenPrompt") : null;
+    public string? PracticePrompt => Session is { } current ? current.Question.Prompt ?? UiStrings.Get("UiPracticeListenPrompt") : null;
     /// <summary>string PracticeAnswer.</summary>
     public string PracticeAnswer => Session?.Question.Answer ?? UiStrings.Get("UiStudyNoExplanation");
     /// <summary>Explains whether the current task will change its scheduled review.</summary>
@@ -153,8 +207,22 @@ public partial class StudyLibraryViewModel
     /// <summary>Actual round size after eligibility filtering.</summary>
     public int PracticeTotalCount => round?.Items.Length ?? 1;
     /// <summary>Whether this question has a useful, unrevealed answer cue.</summary>
-    public bool CanUsePracticeHint => Session is { } session && !PracticeAnswerShown &&
-        string.IsNullOrEmpty(PracticeHint) && HintFor(session.Card, session.Question) is not null;
+    public bool CanUsePracticeHint => Session is not null && !PracticeAnswerShown && PracticeHintLevel < hintSteps.Count;
+    /// <summary>Completed cards recalled without help.</summary>
+    public int PracticeIndependentCount => round?.Attempts.Count(a => a.Outcome == PracticeOutcome.Independent) ?? 0;
+    /// <summary>Completed cards recalled with help.</summary>
+    public int PracticeWithHelpCount => round?.Attempts.Count(a => a.Outcome == PracticeOutcome.WithHelp) ?? 0;
+    /// <summary>Completed cards not recalled yet.</summary>
+    public int PracticeNotYetCount => round?.Attempts.Count(a => a.Outcome == PracticeOutcome.NotYet) ?? 0;
+    /// <summary>Cards only flipped in quick review.</summary>
+    public int PracticeViewedCount => round?.Attempts.Count(a => a.Outcome == PracticeOutcome.Viewed) ?? 0;
+    /// <summary>Note about flipped cards that the tally leaves out.</summary>
+    public string? PracticeViewedSummary => HasAssessedPractice && PracticeViewedCount > 0
+        ? string.Format(UiStrings.Get("UiPracticeSummaryViewed"), PracticeViewedCount) : null;
+    /// <summary>Quick flips advance with a button; rated answers advance from the rating itself.</summary>
+    public bool ShowPracticeNextButton => PracticeAnswerShown && !ActiveAnswering;
+    /// <summary>Whether the round recorded self-assessed answers.</summary>
+    public bool HasAssessedPractice => round?.Attempts.Any(a => a.Outcome != PracticeOutcome.Viewed) == true;
 
     /// <summary>Private note for the currently selected pin.</summary>
     [ObservableProperty]
@@ -226,7 +294,7 @@ public partial class StudyLibraryViewModel
                 waiting.Add(new(new StudyCardEntry(entry.Directory, group.Key, entry.Title, source?.Title ?? entry.Title,
                     line.Id, line.OriginalText, line.Translation ?? "", line.OriginalText, line.Audio?.Path,
                     line.Range.StartMs, entry.Category ?? "", notebook.Revision)
-                    { SourceText = line.OriginalText, VideoSourceId = reference.SourceId,
+                    { SourceText = line.OriginalText, VideoSourceId = reference.SourceId, SourceTranslation = line.Translation,
                       EndMs = line.Range.EndMs, MediaSourceId = reference.SourceId }));
             }
         }
@@ -235,6 +303,7 @@ public partial class StudyLibraryViewModel
         {
             var pins = await services.Learning.LoadMyPinsAsync(library.Select(e => e.NotebookId));
             var progress = ReviewScheduler.GetProgress(await services.Learning.LoadReviewsAsync(), TimeZoneInfo.Local);
+            todayProgress = progress;
             var day = ReviewScheduler.LocalDay(DateTimeOffset.UtcNow, TimeZoneInfo.Local);
             var due = pins.Where(p => !progress.TryGetValue((p.NotebookId, p.CardId), out var state) || state.DueOn <= day)
                 .Select(p => (p.NotebookId, p.CardId)).ToHashSet();
@@ -274,13 +343,27 @@ public partial class StudyLibraryViewModel
         PracticeComplete = false;
         PracticeAnswerShown = false;
         PracticeResponse = "";
-        PracticeFeedback = PracticeHint = null;
+        PracticeFeedback = null;
+        hintSteps = [];
+        PracticeHintLevel = 0;
         Outcome = null;
         if (!IsBusy) Status = null;
     }
 
     [RelayCommand]
-    private Task StartPracticeAsync() => RunAsync(StartPracticeRoundAsync);
+    private async Task StartPracticeAsync()
+    {
+        await RunAsync(StartPracticeRoundAsync);
+        await AutoPlayListeningAsync();
+    }
+
+    // A listening question starts by playing its line once, as long as that needs no tool download.
+    private async Task AutoPlayListeningAsync()
+    {
+        if (Session is { Question.Kind: PracticeKind.Listening, Card: var card } && !PracticeAnswerShown &&
+            (card.AudioFile is not null || (card.CanCutFromMedia && (PracticeAudioCache.Contains(card.Entry) || PracticeAudioCache.ToolsReady))))
+            await PlayAsync(card);
+    }
 
     private async Task StartPracticeRoundAsync()
     {
@@ -304,13 +387,17 @@ public partial class StudyLibraryViewModel
     }
 
     [RelayCommand]
-    private Task ResumePracticeAsync() => RunAsync(async () =>
+    private async Task ResumePracticeAsync()
     {
-        if (resumableRound is not { Complete: false }) return;
-        round = resumableRound;
-        ActiveAnswering = round.ActiveAnswering;
-        await ShowPracticeItemAsync();
-    });
+        await RunAsync(async () =>
+        {
+            if (resumableRound is not { Complete: false }) return;
+            round = resumableRound;
+            ActiveAnswering = round.ActiveAnswering;
+            await ShowPracticeItemAsync();
+        });
+        await AutoPlayListeningAsync();
+    }
 
     private async Task ShowPracticeItemAsync()
     {
@@ -336,7 +423,8 @@ public partial class StudyLibraryViewModel
         PracticeComplete = false;
         Session = new(card, question);
         PracticeResponse = round.Response;
-        PracticeHint = round.UsedHint ? HintFor(card, question) : null;
+        hintSteps = HintsFor(card, question, round.Id);
+        PracticeHintLevel = Math.Min(round.UsedHint ? Math.Max(1, round.HintLevel) : 0, hintSteps.Count);
         PracticeAnswerShown = round.Revealed;
         Outcome = round.Outcome;
         PracticeFeedback = round.Revealed ? CompareResponse() : null;
@@ -356,6 +444,11 @@ public partial class StudyLibraryViewModel
 
     private string? CompareResponse()
     {
+        // A picked choice is right or wrong; other written answers are compared below where spelling matters.
+        if (ActiveAnswering && Session is { } current && PracticeChoices.Contains(PracticeResponse.Trim()))
+            return UiStrings.Get(PracticeAnswerComparison.Matches(PracticeResponse,
+                PracticeHintGenerator.AnswerOf(current.Question, HintSource(current.Card)) ?? "")
+                ? "UiPracticeChoiceRight" : "UiPracticeChoiceWrong");
         if (!ActiveAnswering || Session is null ||
             Session.Question.Kind is PracticeKind.Recall or PracticeKind.Reverse ||
             string.IsNullOrWhiteSpace(PracticeResponse)) return null;
@@ -372,19 +465,54 @@ public partial class StudyLibraryViewModel
     private Task UsePracticeHintAsync() => RunAsync(async () =>
     {
         if (Session is null || round is null || !CanUsePracticeHint) return;
-        PracticeHint = HintFor(Session.Card, Session.Question);
-        round = round with { UsedHint = true };
+        PracticeHintLevel++;
+        round = round with { UsedHint = true, HintLevel = PracticeHintLevel };
         await SaveRoundAsync();
     });
-    private static string? HintFor(StudyResult card, PracticeQuestion question)
+
+    /// <summary>Answers with the picked choice and reveals the reference at once.</summary>
+    [RelayCommand]
+    private Task ChoosePracticeAnswerAsync(string? choice) => RunAsync(async () =>
     {
-        var hint = PracticeHintGenerator.Create(question, card.Entry.Text, card.Entry.Explanation);
-        return hint is null ? null : string.Format(UiStrings.Get(hint.IsMeaningCue
-            ? "UiPracticeMeaningCue" : "UiPracticeAnswerCue"), hint.Text);
+        if (Session is null || round is null || PracticeAnswerShown || choice is null || !PracticeChoices.Contains(choice)) return;
+        PracticeResponse = choice;
+        PracticeAnswerShown = true;
+        PracticeFeedback = CompareResponse();
+        await SaveRoundAsync();
+    });
+
+    private static PracticeHintSource HintSource(StudyResult card) =>
+        new(card.Entry.Text, card.Entry.Explanation, card.Entry.Card?.Usage, card.Entry.Example);
+
+    private IReadOnlyList<PracticeHintStep> HintsFor(StudyResult card, PracticeQuestion question, Guid roundId)
+    {
+        // Distractors are other cards' answers of the same kind; the seed keeps choices stable on resume.
+        var others = practiceCards.Where(other => other.Entry.ItemId != card.Entry.ItemId)
+            .Select(other => question.Kind == PracticeKind.Recall ? other.Entry.Explanation : other.Entry.Text)
+            .Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
+        var seed = BitConverter.ToInt32(roundId.ToByteArray(), 0) ^ BitConverter.ToInt32(card.Entry.ItemId.ToByteArray(), 0);
+        return PracticeHintGenerator.Steps(question, HintSource(card), others, seed);
     }
 
     [RelayCommand]
-    private Task AssessPracticeAsync(string assessment) => RunAsync(async () =>
+    private Task AssessPracticeAsync(string assessment) => RunAsync(() => AssessAsync(assessment));
+
+    /// <summary>Records the self-assessment and moves straight on to the next card.</summary>
+    [RelayCommand]
+    private async Task RatePracticeAsync(string assessment)
+    {
+        var advanced = false;
+        await RunAsync(async () =>
+        {
+            await AssessAsync(assessment);
+            if (CanAdvancePractice)
+                advanced = await AdvanceAsync();
+        });
+        if (advanced)
+            await AutoPlayListeningAsync();
+    }
+
+    private async Task AssessAsync(string assessment)
     {
         if (!PracticeAnswerShown || !Enum.TryParse<PracticeOutcome>(assessment, out var outcome) || outcome == PracticeOutcome.Viewed) return;
         // A hint prevents an independent result. A blank objective response is not an answer.
@@ -393,18 +521,26 @@ public partial class StudyLibraryViewModel
             outcome = PracticeOutcome.NotYet;
         Outcome = outcome;
         await SaveRoundAsync();
-    });
+    }
 
     [RelayCommand]
-    private Task NextPracticeAsync() => RunAsync(async () =>
+    private async Task NextPracticeAsync()
     {
-        if (!CanAdvancePractice || round is null || Session is null) return;
+        var advanced = false;
+        await RunAsync(async () => advanced = await AdvanceAsync());
+        if (advanced)
+            await AutoPlayListeningAsync();
+    }
+
+    private async Task<bool> AdvanceAsync()
+    {
+        if (!CanAdvancePractice || round is null || Session is null) return false;
         var card = Session.Card.Entry;
         var notebook = await services.Notebooks.LoadAsync(card.Directory);
         if (notebook?.NotebookId != card.NotebookId || notebook.Revision != card.Revision)
         {
             Status = UiStrings.Get("UiNotebookChanged");
-            return;
+            return false;
         }
         var task = round.Items[round.Attempts.Length];
         if (task.ScheduledReview)
@@ -422,17 +558,18 @@ public partial class StudyLibraryViewModel
             catch (InvalidOperationException)
             {
                 Status = UiStrings.Get("UiTodayReviewStale");
-                return;
+                return false;
             }
         }
         var attempt = new PracticeAttempt(task.ReviewEventId ?? Guid.NewGuid(), round.Id, card.NotebookId, card.ItemId, Session.Question.Kind,
             PracticeResponse, round.UsedHint, ActiveAnswering ? Outcome!.Value : PracticeOutcome.Viewed, DateTimeOffset.UtcNow);
-        var next = round with { Attempts = [..round.Attempts, attempt], Response = "", UsedHint = false, Revealed = false, Outcome = null };
+        var next = round with { Attempts = [..round.Attempts, attempt], Response = "", UsedHint = false, Revealed = false, Outcome = null, HintLevel = 0 };
         await services.Learning.SavePracticeRoundAsync(PracticeSlot, next);
         round = resumableRound = next;
         services.AudioPlayer.Stop();
         await ShowPracticeItemAsync();
-    });
+        return true;
+    }
 
     [RelayCommand]
     private Task RetryUnfamiliarAsync() => RunAsync(async () =>
@@ -461,13 +598,21 @@ public partial class StudyLibraryViewModel
             nameof(PracticeAdvanceLabel), nameof(CanAdvancePractice), nameof(ShowPracticeInput), nameof(CanResumePractice), nameof(PracticeTaskHint), nameof(OutcomeLabel),
             nameof(PracticeCompletedCount), nameof(PracticeTotalCount), nameof(CanUsePracticeHint),
             nameof(IsIndependentAssessment), nameof(IsAssistedAssessment), nameof(IsNotYetAssessment),
-            nameof(ShowPracticeHint), nameof(PracticeUsedHint), nameof(CanAssessIndependently) })
+            nameof(ShowPracticeHint), nameof(PracticeUsedHint), nameof(CanAssessIndependently),
+            nameof(PracticeHints), nameof(PracticeChoices), nameof(ShowPracticeChoices), nameof(PracticeHintLabel),
+            nameof(PracticeMeaningCue), nameof(PracticeSubtitleTranslation), nameof(CanPlayPracticeSlowly), nameof(ShowPracticeResponseReview),
+            nameof(PracticeNextIndependent), nameof(PracticeNextWithHelp), nameof(PracticeNextNotYet), nameof(ShowPracticeNextReview),
+            nameof(PracticeIndependentTip), nameof(PracticeIndependentCount), nameof(PracticeWithHelpCount), nameof(PracticeNotYetCount),
+            nameof(PracticeViewedCount), nameof(HasAssessedPractice), nameof(PracticeViewedSummary), nameof(ShowPracticeNextButton), nameof(ShowPracticeAudio) })
             OnPropertyChanged(property);
     }
     [RelayCommand]
     private void ChoosePractice() => ClearPracticeQuestion();
     [RelayCommand]
     private Task PlayPracticeAsync() => PlayAsync(Session?.Card);
+
+    [RelayCommand]
+    private Task PlayPracticeSlowlyAsync() => PlayAsync(Session?.Card, SlowTempo);
 
     [RelayCommand]
     private Task PausePracticeAsync() => RunAsync(async () =>
@@ -491,6 +636,8 @@ public partial class StudyLibraryViewModel
 
 }
 
+/// <summary>A revealed hint with its localized label.</summary>
+public sealed record PracticeHintView(string Label, string Text);
 /// <summary>A localized option for the exercise picker.</summary>
 public sealed record PracticeOption(PracticeKind Kind, string Label);
 /// <summary>The selected card and its generated exercise.</summary>

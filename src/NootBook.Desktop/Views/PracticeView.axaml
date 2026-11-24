@@ -22,9 +22,42 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
-        <Style Selector="RadioButton.assessment">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Margin" Value="0,0,16,0" />
+        <Style Selector="Button.rating">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MinHeight" Value="64" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="TextBlock.ratingTitle">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.ratingNext">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.choice">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <Style Selector="Border.tally">
+            <Setter Property="Background" Value="{DynamicResource WorkspaceBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style Selector="TextBlock.tallyValue">
+            <Setter Property="FontSize" Value="32" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
     </UserControl.Styles>
     <Grid MaxWidth="820" HorizontalAlignment="Stretch">
@@ -96,31 +129,81 @@
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="24,20,24,16" Spacing="16">
+                        <!-- Question: instruction, prompt, the meaning beside a cloze blank, and audio controls. -->
                         <StackPanel Spacing="8">
                             <TextBlock Text="{Binding PracticeInstruction}" Classes="muted" />
                             <TextBlock Text="{Binding PracticePrompt}" FontSize="24" LineHeight="34" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <Button Click="OnPlayOriginal" Tag="{Binding Session.Card}" IsEnabled="{Binding !IsBusy}"
-                                    IsVisible="{Binding Session.Card.HasAudio, FallbackValue=False}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" />
-                                    <TextBlock Text="{DynamicResource UiPlayOriginal}" />
-                                </StackPanel>
-                            </Button>
+                            <TextBlock Text="{Binding PracticeMeaningCue}" FontSize="16" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       IsVisible="{Binding PracticeMeaningCue, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowPracticeAudio}">
+                                <Button Click="OnPlayOriginal" Tag="{Binding Session.Card}" IsEnabled="{Binding !IsBusy}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" />
+                                        <TextBlock Text="{DynamicResource UiPlayOriginal}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="OnPlaySlowly" Tag="{Binding Session.Card}" IsEnabled="{Binding !IsBusy}"
+                                        Content="{DynamicResource UiPlaySlow}" ToolTip.Tip="{DynamicResource UiPlaySlowTip}"
+                                        AutomationProperties.Name="{DynamicResource UiPlaySlowTip}" />
+                            </StackPanel>
                         </StackPanel>
-                        <StackPanel Spacing="8" IsVisible="{Binding ActiveAnswering}">
+
+                        <!-- Answering: free response, progressive hints and, at the last hint, four choices. -->
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowPracticeInput}">
                             <TextBlock Text="{DynamicResource UiPracticeResponse}" FontWeight="SemiBold" />
-                            <TextBox Text="{Binding PracticeResponse, Mode=TwoWay}" IsReadOnly="{Binding PracticeAnswerShown}"
+                            <TextBox x:Name="ResponseBox" Text="{Binding PracticeResponse, Mode=TwoWay}"
                                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="80" MaxLength="8000"
                                      FontSize="16" Padding="12,8" ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" LostFocus="OnResponseLostFocus"
                                      AutomationProperties.Name="{DynamicResource UiPracticeResponse}" />
-                            <TextBlock Text="{Binding PracticeResponseHelp}" Classes="muted" IsVisible="{Binding !PracticeAnswerShown}" />
+                            <TextBlock Text="{Binding PracticeResponseHelp}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="12"
-                                IsVisible="{Binding ShowPracticeHint}">
-                            <TextBlock Text="{Binding PracticeHint}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="14" IsVisible="{Binding ShowPracticeHint}">
+                            <ItemsControl ItemsSource="{Binding PracticeHints}" AutomationProperties.LiveSetting="Polite">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:PracticeHintView">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Label}" Classes="sectionLabel" />
+                                            <TextBlock Text="{Binding Text}" FontSize="16" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Border>
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowPracticeChoices}">
+                            <TextBlock Text="{DynamicResource UiPracticeChoose}" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding PracticeChoices}" IsEnabled="{Binding !IsBusy}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Button Classes="choice" Margin="0,0,8,8" VerticalAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:StudyLibraryViewModel)DataContext).ChoosePracticeAnswerCommand}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Checking: the learner's answer above the reference, then a one-click self-rating. -->
                         <StackPanel Spacing="12" IsVisible="{Binding PracticeAnswerShown}">
-                            <Button Click="OnReturnToVideo" Tag="{Binding Session.Card}" HorizontalAlignment="Left"
+                            <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="14" IsVisible="{Binding ShowPracticeResponseReview}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{DynamicResource UiPracticeYourAnswer}" Classes="sectionLabel" />
+                                    <SelectableTextBlock Text="{Binding PracticeResponse}" FontSize="16" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource FeatureBrush}" CornerRadius="10" Padding="14">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource UiPracticeReference}" Classes="sectionLabel" />
+                                    <SelectableTextBlock Text="{Binding PracticeAnswer}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                    <TextBlock Text="{Binding PracticeSubtitleTranslation}" FontSize="16" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                                               IsVisible="{Binding PracticeSubtitleTranslation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    <TextBlock Text="{Binding PracticeFeedback}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               IsVisible="{Binding PracticeFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                            </Border>
+                            <Button Click="OnReturnToVideo" Tag="{Binding Session.Card}" HorizontalAlignment="Left" Classes="quiet"
                                     ToolTip.Tip="{DynamicResource UiVideoReturnToLine}" AutomationProperties.Name="{DynamicResource UiVideoReturnToLine}"
                                     IsVisible="{Binding Session.Card.HasVideoSource, FallbackValue=False}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -128,26 +211,33 @@
                                     <TextBlock Text="{DynamicResource UiVideoReturnToLine}" />
                                 </StackPanel>
                             </Button>
-                            <Border Background="{DynamicResource WorkspaceBrush}" CornerRadius="10" Padding="14">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource UiPracticeReference}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding PracticeAnswer}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                                    <TextBlock Text="{Binding PracticeFeedback}" Classes="muted"
-                                               IsVisible="{Binding PracticeFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                </StackPanel>
-                            </Border>
-                            <StackPanel Spacing="8" IsVisible="{Binding ActiveAnswering}">
-                                <TextBlock Text="{DynamicResource UiPracticeAssessShort}" FontWeight="SemiBold" />
+                            <StackPanel Spacing="10" IsVisible="{Binding ActiveAnswering}">
+                                <TextBlock Text="{DynamicResource UiPracticeAssessShort}" FontWeight="SemiBold" FontSize="16" />
+                                <UniformGrid x:Name="Ratings" Columns="3" IsEnabled="{Binding !IsBusy}">
+                                    <Button Classes="rating independent" Command="{Binding RatePracticeCommand}" CommandParameter="Independent"
+                                            IsEnabled="{Binding CanAssessIndependently}" ToolTip.Tip="{Binding PracticeIndependentTip}" ToolTip.ShowOnDisabled="True"
+                                            AutomationProperties.HelpText="{Binding PracticeIndependentTip}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource UiPracticeIndependent}" Classes="ratingTitle" />
+                                            <TextBlock Text="{Binding PracticeNextIndependent}" Classes="ratingNext" IsVisible="{Binding ShowPracticeNextReview}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="rating" Command="{Binding RatePracticeCommand}" CommandParameter="WithHelp"
+                                            ToolTip.Tip="{DynamicResource UiPracticeWithHelpTip}" AutomationProperties.HelpText="{DynamicResource UiPracticeWithHelpTip}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource UiPracticeWithHelp}" Classes="ratingTitle" />
+                                            <TextBlock Text="{Binding PracticeNextWithHelp}" Classes="ratingNext" IsVisible="{Binding ShowPracticeNextReview}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="rating" Command="{Binding RatePracticeCommand}" CommandParameter="NotYet"
+                                            ToolTip.Tip="{DynamicResource UiPracticeNotYetTip}" AutomationProperties.HelpText="{DynamicResource UiPracticeNotYetTip}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource UiPracticeNotYet}" Classes="ratingTitle" />
+                                            <TextBlock Text="{Binding PracticeNextNotYet}" Classes="ratingNext" IsVisible="{Binding ShowPracticeNextReview}" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
                                 <TextBlock Text="{DynamicResource UiPracticeAssistedExplanation}" Classes="muted" IsVisible="{Binding PracticeUsedHint}" />
-                                <WrapPanel LineSpacing="8" IsEnabled="{Binding !IsBusy}">
-                                    <RadioButton Classes="assessment" GroupName="PracticeAssessment" Content="{DynamicResource UiPracticeIndependent}"
-                                                 IsEnabled="{Binding CanAssessIndependently}"
-                                                 IsChecked="{Binding IsIndependentAssessment, Mode=OneWay}" Command="{Binding AssessPracticeCommand}" CommandParameter="Independent" />
-                                    <RadioButton Classes="assessment" GroupName="PracticeAssessment" Content="{DynamicResource UiPracticeWithHelp}"
-                                                 IsChecked="{Binding IsAssistedAssessment, Mode=OneWay}" Command="{Binding AssessPracticeCommand}" CommandParameter="WithHelp" />
-                                    <RadioButton Classes="assessment" GroupName="PracticeAssessment" Content="{DynamicResource UiPracticeNotYet}"
-                                                 IsChecked="{Binding IsNotYetAssessment, Mode=OneWay}" Command="{Binding AssessPracticeCommand}" CommandParameter="NotYet" />
-                                </WrapPanel>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -161,10 +251,12 @@
                             </StackPanel>
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-                            <Button Content="{DynamicResource UiPracticeHint}" Command="{Binding UsePracticeHintCommand}" IsVisible="{Binding CanUsePracticeHint}" />
-                            <Button Classes="accent primaryAction" Content="{DynamicResource UiStudyReveal}" Command="{Binding RevealPracticeAnswerCommand}" IsVisible="{Binding !PracticeAnswerShown}" />
+                            <Button Content="{Binding PracticeHintLabel}" Command="{Binding UsePracticeHintCommand}" IsVisible="{Binding CanUsePracticeHint}" />
+                            <Button Classes="accent primaryAction" Content="{DynamicResource UiPracticeReveal}" Command="{Binding RevealPracticeAnswerCommand}"
+                                    ToolTip.Tip="{DynamicResource UiPracticeRevealTip}" IsVisible="{Binding !PracticeAnswerShown}" />
+                            <!-- Quick flips have no rating, so they keep an explicit next button. -->
                             <Button Classes="accent primaryAction" Content="{Binding PracticeAdvanceLabel}" Command="{Binding NextPracticeCommand}"
-                                    IsVisible="{Binding PracticeAnswerShown}" IsEnabled="{Binding CanAdvancePractice}" />
+                                    IsVisible="{Binding ShowPracticeNextButton}" IsEnabled="{Binding CanAdvancePractice}" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -176,8 +268,31 @@
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="32" Spacing="24">
                         <TextBlock Text="{DynamicResource UiPracticeComplete}" FontSize="28" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding PracticeSummary}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock Text="{DynamicResource UiPracticeEndHint}" Classes="muted" />
+                        <UniformGrid Columns="3" IsVisible="{Binding HasAssessedPractice}">
+                            <Border Classes="tally">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding PracticeIndependentCount}" Classes="tallyValue" />
+                                    <TextBlock Text="{DynamicResource UiPracticeIndependent}" Classes="muted" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="tally">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding PracticeWithHelpCount}" Classes="tallyValue" />
+                                    <TextBlock Text="{DynamicResource UiPracticeWithHelp}" Classes="muted" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="tally">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding PracticeNotYetCount}" Classes="tallyValue" />
+                                    <TextBlock Text="{DynamicResource UiPracticeNotYet}" Classes="muted" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <TextBlock Text="{Binding PracticeViewedSummary}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding PracticeViewedSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding PracticeSummary}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   IsVisible="{Binding !HasAssessedPractice}" />
+                        <TextBlock Text="{DynamicResource UiPracticeEndHint}" Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </ScrollViewer>
                 <Border Grid.Row="1" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Padding="24,18">
