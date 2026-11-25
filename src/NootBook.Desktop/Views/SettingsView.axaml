@@ -16,7 +16,7 @@
             <TextBlock Text="{DynamicResource UiSettings}" Classes="pageTitle" />
             <TextBlock Text="{DynamicResource UiSettingsHelp}" Classes="pageDescription" />
         </StackPanel>
-        <TabControl TabStripPlacement="Left" Classes="settingsRail">
+        <TabControl x:Name="Sections" TabStripPlacement="Left" Classes="settingsRail">
             <TabItem Header="{DynamicResource UiAppearance}">
                 <ScrollViewer>
                     <StackPanel Spacing="16" MaxWidth="680" HorizontalAlignment="Left" Margin="0,8,8,12">
@@ -169,7 +169,7 @@
             <TabItem Header="{DynamicResource UiStudyBackupTitle}">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled"><views:LearningBackupView /></ScrollViewer>
             </TabItem>
-            <TabItem Header="{DynamicResource UiUpdatesAndAbout}">
+            <TabItem x:Name="UpdatesSection" Header="{DynamicResource UiUpdatesAndAbout}">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <views:AppUpdateView MaxWidth="680" Margin="0,8,8,12" VerticalAlignment="Top" HorizontalAlignment="Left" />
                 </ScrollViewer>

@@ -20,15 +20,16 @@ public sealed class DesktopPreferencesTests : IDisposable
         Assert.Equal(1, defaults.SpeechSpeed);
         Assert.Equal(100, defaults.AudioPaddingMs);
         Assert.Equal(5, defaults.AlignmentWindowSeconds);
+        Assert.True(defaults.CheckUpdatesOnStartup);
 
         await Task.WhenAll(
             DesktopPreferences.UpdateAsync(saved => saved with { VideoSpeed = 1.25, SubtitleSize = 24, SentencePlayCount = 3,
                 FollowPauseSeconds = 2 }, path),
-            DesktopPreferences.UpdateAsync(saved => saved with { SpeechSpeed = 0.8 }, path),
+            DesktopPreferences.UpdateAsync(saved => saved with { SpeechSpeed = 0.8, CheckUpdatesOnStartup = false }, path),
             DesktopPreferences.UpdateAsync(saved => saved with { AudioPaddingMs = 300, AlignmentWindowSeconds = 8 }, path));
         var updated = DesktopPreferences.Load(path);
         Assert.Equal(defaults with { VideoSpeed = 1.25, SubtitleSize = 24, SentencePlayCount = 3, FollowPauseSeconds = 2,
-            SpeechSpeed = 0.8, AudioPaddingMs = 300, AlignmentWindowSeconds = 8 }, updated);
+            SpeechSpeed = 0.8, AudioPaddingMs = 300, AlignmentWindowSeconds = 8, CheckUpdatesOnStartup = false }, updated);
     }
 
 

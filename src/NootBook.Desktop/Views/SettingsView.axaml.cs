@@ -43,6 +43,8 @@ public partial class SettingsView : UserControl
     protected override async void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
+        if (DataContext is ViewModels.SettingsViewModel { ShowUpdates: true })
+            Sections.SelectedItem = UpdatesSection;
         await RefreshVoicesAsync();
     }
 

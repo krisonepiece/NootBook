@@ -45,6 +45,17 @@
             </Grid>
         </Border>
 
+        <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource RailBrush}"
+                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding UpdateNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding UpdateNotice}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" />
+                <Button Grid.Column="1" Classes="accent" Content="{DynamicResource UiUpdateNoticeOpen}" Command="{Binding OpenUpdateCommand}" />
+                <Button Grid.Column="2" Content="{DynamicResource UiUpdateNoticeDismiss}" Command="{Binding DismissUpdateNoticeCommand}" />
+            </Grid>
+        </Border>
+
         <SplitView x:Name="NavigationShell" DisplayMode="CompactInline" IsPaneOpen="True"
                    CompactPaneLength="56" OpenPaneLength="196" PaneBackground="{DynamicResource RailBrush}">
             <SplitView.Pane>

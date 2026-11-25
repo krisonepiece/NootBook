@@ -66,7 +66,7 @@ Helper tools are downloaded only when you first need them, with a progress bar i
 | whisper.cpp | Generating subtitles on your computer |
 | Piper | Reading cards aloud offline |
 
-The app checks for updates under **Settings → Updates and about**.
+NootBook checks for a new version when it starts and shows a notice at the top of the window when one is available. You can also check manually, or turn off the automatic check, under **Settings → Updates and about**.
 
 ## Sharing and backup
 

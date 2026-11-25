@@ -14,6 +14,8 @@
                 <Button x:Name="RestartUpdate" Content="{DynamicResource UiUpdateRestart}" Click="OnRestartUpdate"
                         Classes="accent" IsVisible="False" />
             </WrapPanel>
+            <CheckBox x:Name="CheckOnStartup" Content="{DynamicResource UiUpdateCheckOnStartup}"
+                      IsCheckedChanged="OnCheckOnStartupChanged" />
         </StackPanel>
     </Border>
 </UserControl>

@@ -44,5 +44,6 @@ public partial class App : Avalonia.Application
             DesktopDiagnostics.Failure("Could not create the sample notebook.", exception);
         }
         await viewModel.LoadAsync();
+        await viewModel.CheckForUpdatesOnStartupAsync();
     }
 }

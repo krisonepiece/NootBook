@@ -24,6 +24,7 @@ internal sealed record DesktopPreferences(string Language = "zh-Hant", string Th
     public double SpeechSpeed { get; init; } = 1;
     public int AudioPaddingMs { get; init; } = BuildNotebookRequest.DefaultPaddingMs;
     public int AlignmentWindowSeconds { get; init; } = 5;
+    public bool CheckUpdatesOnStartup { get; init; } = true;
 
     internal static string Path { get; } = LocalApplicationStorage.GetPath("desktop-settings.json");
 

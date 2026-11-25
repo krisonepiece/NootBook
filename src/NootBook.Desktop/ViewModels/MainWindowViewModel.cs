@@ -324,13 +324,39 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     }
 
     [RelayCommand]
-    private Task SettingsAsync() => RunSafeAsync(async () =>
+    private Task SettingsAsync() => OpenSettingsAsync(showUpdates: false);
+
+    private Task OpenSettingsAsync(bool showUpdates) => RunSafeAsync(async () =>
     {
         LibrarySelection = null;
         var settings = new AiSettingsViewModel(services.AiSettings, services.Analyzers);
-        CurrentPage = new SettingsViewModel(settings, services.Learning);
+        CurrentPage = new SettingsViewModel(settings, services.Learning) { ShowUpdates = showUpdates };
         await settings.LoadAsync();
     });
+
+    /// <summary>Notice shown after the start-up check finds a newer release; null when there is nothing to announce.</summary>
+    [ObservableProperty]
+    public partial string? UpdateNotice { get; set; }
+
+    /// <summary>Runs the automatic update check once the library has loaded, unless the user turned it off.</summary>
+    internal async Task CheckForUpdatesOnStartupAsync()
+    {
+        if (!DesktopPreferences.Load().CheckUpdatesOnStartup)
+            return;
+        await Task.Delay(AppUpdater.StartupDelay);
+        if (await AppUpdater.Shared.CheckOnStartupAsync() is { } notice)
+            UpdateNotice = notice;
+    }
+
+    [RelayCommand]
+    private Task OpenUpdate()
+    {
+        UpdateNotice = null;
+        return OpenSettingsAsync(showUpdates: true);
+    }
+
+    [RelayCommand]
+    private void DismissUpdateNotice() => UpdateNotice = null;
 
     partial void OnCurrentPageChanging(ViewModelBase? value)
     {
