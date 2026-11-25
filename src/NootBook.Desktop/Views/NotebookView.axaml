@@ -87,13 +87,13 @@
                         </Button>
                         <ComboBox ItemsSource="{Binding SavedCardLevels}" SelectedIndex="{Binding SavedCardLevelIndex, Mode=TwoWay}"
                                   AutomationProperties.Name="{DynamicResource UiCefr}" />
-                        <ComboBox SelectedIndex="{Binding SavedCardKindIndex, Mode=TwoWay}"
+                        <views:LocalizedComboBox SelectedIndex="{Binding SavedCardKindIndex, Mode=TwoWay}"
                                   AutomationProperties.Name="{DynamicResource UiCardKind}">
                             <ComboBoxItem Content="{DynamicResource UiAnyKind}" />
                             <ComboBoxItem Content="{DynamicResource UiWord}" />
                             <ComboBoxItem Content="{DynamicResource UiPhrase}" />
                             <ComboBoxItem Content="{DynamicResource UiSentence}" />
-                        </ComboBox>
+                        </views:LocalizedComboBox>
                         <Button Click="OnAdjustAudio" Tag="saved" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding SelectedSavedCard, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiAdjustAudio}" AutomationProperties.Name="{DynamicResource UiAdjustAudio}">
                             <PathIcon Data="{StaticResource IconAudioRange}" />
                         </Button>

@@ -151,14 +151,14 @@
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
                                             <TextBlock Text="{DynamicResource UiMaterialType}" Classes="sectionLabel" />
-                                            <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedShelfKindIndex, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiMaterialType}">
+                                            <views:LocalizedComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedShelfKindIndex, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiMaterialType}">
                                                 <ComboBoxItem Content="{DynamicResource UiMediaAllKinds}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindMovie}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindSeries}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindVideo}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindCourse}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindMixed}" />
-                                            </ComboBox>
+                                            </views:LocalizedComboBox>
                                             <Button Content="{DynamicResource UiShelfResetFilters}" Command="{Binding ResetShelfFiltersCommand}" HorizontalAlignment="Left" />
                                         </StackPanel>
                                     </Flyout>
@@ -167,10 +167,10 @@
                             <Button Click="OnCategoryActions" IsVisible="{Binding ShelfCategory, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiShelfCategoryActions}" AutomationProperties.Name="{DynamicResource UiShelfCategoryActions}">
                                 <PathIcon Data="{StaticResource IconMore}" />
                             </Button>
-                            <ComboBox SelectedIndex="{Binding ShelfSort, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiShelfSort}">
+                            <views:LocalizedComboBox SelectedIndex="{Binding ShelfSort, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiShelfSort}">
                                 <ComboBoxItem Content="{DynamicResource UiShelfRecent}" />
                                 <ComboBoxItem Content="{DynamicResource UiShelfTitle}" />
-                            </ComboBox>
+                            </views:LocalizedComboBox>
                         </WrapPanel>
                     </StackPanel>
 

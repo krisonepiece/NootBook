@@ -28,11 +28,11 @@
                                     <ComboBoxItem Content="English" Tag="en" />
                                 </ComboBox>
                                 <TextBlock Text="{DynamicResource UiTheme}" FontWeight="SemiBold" />
-                                <ComboBox x:Name="ThemeInput" Classes="formChoice" SelectionChanged="OnAppearanceChanged" AutomationProperties.Name="{DynamicResource UiTheme}">
+                                <views:LocalizedComboBox x:Name="ThemeInput" Classes="formChoice" SelectionChanged="OnAppearanceChanged" AutomationProperties.Name="{DynamicResource UiTheme}">
                                     <ComboBoxItem Content="{DynamicResource UiSystem}" Tag="system" />
                                     <ComboBoxItem Content="{DynamicResource UiLight}" Tag="light" />
                                     <ComboBoxItem Content="{DynamicResource UiDark}" Tag="dark" />
-                                </ComboBox>
+                                </views:LocalizedComboBox>
                                 <TextBlock Text="{DynamicResource UiAccent}" FontWeight="SemiBold" />
                                 <WrapPanel ItemSpacing="8">
                                     <Button Classes="actionIcon" Background="#176C73" Tag="#176C73" Click="OnPreset" AutomationProperties.Name="#176C73" />
