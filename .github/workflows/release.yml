@@ -1,0 +1,72 @@
+name: Release
+
+# Pushing a tag such as v1.0.4 tests, packages and uploads the files to a draft GitHub release.
+# Write the release notes on the draft and publish it by hand. Running the workflow manually
+# with a version only builds the files and keeps them as a workflow artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to package, for example 1.0.4
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RAW_VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the version
+        shell: pwsh
+        run: |
+          $version = $env:RAW_VERSION -replace '^v', ''
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') { throw "Not a version: $env:RAW_VERSION" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Ensure FFmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+
+      - name: Test
+        run: dotnet test NootBook.slnx -c Release
+
+      - name: Package
+        shell: pwsh
+        run: ./scripts/Build-WindowsInstaller.ps1 -Version $env:VERSION
+
+      - name: Keep the files
+        uses: actions/upload-artifact@v7
+        with:
+          name: NootBook-${{ env.VERSION }}
+          if-no-files-found: error
+          path: |
+            artifacts/velopack/${{ env.VERSION }}/NootBook.Desktop-win-Setup.exe
+            artifacts/velopack/${{ env.VERSION }}/NootBook.Desktop-win-Portable.zip
+            artifacts/velopack/${{ env.VERSION }}/NootBook.Desktop-${{ env.VERSION }}-full.nupkg
+            artifacts/velopack/${{ env.VERSION }}/releases.win.json
+            artifacts/velopack/${{ env.VERSION }}/assets.win.json
+
+      - name: Upload to a draft release
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = "artifacts/velopack/$env:VERSION"
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "NootBook $env:VERSION" --notes "" `
+            "$dir/NootBook.Desktop-win-Setup.exe" "$dir/NootBook.Desktop-win-Portable.zip" `
+            "$dir/NootBook.Desktop-$env:VERSION-full.nupkg" "$dir/releases.win.json" "$dir/assets.win.json"

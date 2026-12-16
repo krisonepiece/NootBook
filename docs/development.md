@@ -54,7 +54,23 @@ artifacts/velopack/1.0.2/
 
 The script disables delta packages. The output directory is ignored by Git; publish the installer and update files as release attachments.
 
-## Publish on GitHub
+## Automated builds (GitHub Actions)
+
+- [`ci.yml`](../.github/workflows/ci.yml) builds and tests on every push to `main` and every pull request. It does not package or publish anything.
+- [`release.yml`](../.github/workflows/release.yml) runs when a tag starting with `v` is pushed: it tests, packages and uploads the five files to a **draft** release. You can also run it by hand from the Actions page with a version; that only packages and keeps the files as workflow artifacts, without creating a release.
+
+To release a new version with a tag:
+
+```powershell
+git tag -a v1.0.4 -m "NootBook 1.0.4"
+git push origin v1.0.4
+```
+
+When the workflow finishes, open the draft under Releases, write the release notes and press Publish. Until then learners cannot see the draft and installed apps are not offered the update.
+
+## Publish on GitHub by hand
+
+Without GitHub Actions, build locally and publish with these steps:
 
 1. Commit the intended source changes, including `.config/dotnet-tools.json`.
 2. Create a release in [krisonepiece/NootBook](https://github.com/krisonepiece/NootBook/releases) with tag `v1.0.2` targeting that commit.

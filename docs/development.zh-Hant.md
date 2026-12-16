@@ -54,7 +54,23 @@ artifacts/velopack/1.0.2/
 
 目前腳本不產生差異更新套件。產物資料夾已被 Git 忽略；安裝與更新檔請放在 Release 附件。
 
-## 在 GitHub 發佈
+## 自動建置（GitHub Actions）
+
+- [`ci.yml`](../.github/workflows/ci.yml)：推送到 `main` 或開 PR 時執行建置與測試，不打包也不發佈。
+- [`release.yml`](../.github/workflows/release.yml)：推送 `v` 開頭的 Tag 時，先測試，再打包，最後把五個檔案上傳到一個**草稿** Release。也可以在 Actions 頁面手動執行並輸入版本，這時只打包，檔案留在該次執行的 Artifacts，不會建立 Release。
+
+用 Tag 發佈新版本：
+
+```powershell
+git tag -a v1.0.4 -m "NootBook 1.0.4"
+git push origin v1.0.4
+```
+
+workflow 完成後，到 Releases 打開草稿，填寫版本說明，再按 Publish。草稿在發佈前使用者看不到，也不會觸發程式更新。
+
+## 在 GitHub 手動發佈
+
+不使用 GitHub Actions 時，照下列步驟在本機打包並發佈：
 
 1. 提交本次要發佈的原始碼，包含 `.config/dotnet-tools.json`。
 2. 到 [krisonepiece/NootBook 的 Releases](https://github.com/krisonepiece/NootBook/releases) 建立版本，Tag 使用 `v1.0.2`，指向對應的 commit。
