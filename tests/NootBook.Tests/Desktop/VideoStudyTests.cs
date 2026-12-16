@@ -32,15 +32,23 @@ public sealed class VideoStudyTests
     }
 
     [Theory]
-    [InlineData("Let's go back", "GO BACK", "Let's ［go back］")]
-    [InlineData("請再說一次。", "再說", "請［再說］一次。")]
-    [InlineData("123456789012345678901234567890 Part 123456789012345678901234567890", "part",
-        "…89012345678901234567890 ［Part］ 12345678901234567890123…")]
-    [InlineData(null, "missing", null)]
-    [InlineData("Good morning", "goodbye", null)]
-    [InlineData("Good morning", "", null)]
-    public void SearchPreview_PreservesOriginalTextAndMarksOnlyTheMatchingSlice(string? text, string query, string? expected)
+    [InlineData("Let's go back", null, "GO BACK", true)]
+    [InlineData("Let's go back", "我們回去吧", "回去", true)]
+    [InlineData(null, "請再說一次。", "再說", true)]
+    [InlineData(null, null, "missing", false)]
+    [InlineData("Good morning", "早安", "goodbye", false)]
+    [InlineData("Good morning", "早安", "", false)]
+    public void SearchHit_MatchesOriginalOrTranslationIgnoringCase(string? original, string? translation, string query, bool expected)
     {
-        Assert.Equal(expected, VideoStudyWindow.MatchPreview(text, query));
+        Assert.Equal(expected, VideoStudyWindow.IsSearchHit(original, translation, query));
+    }
+
+    [Theory]
+    [InlineData(26_000, "00:26")]
+    [InlineData(754_000, "12:34")]
+    [InlineData(3_723_000, "1:02:03")]
+    public void Timestamp_UsesMinutesAndSecondsUnderAnHour(long milliseconds, string expected)
+    {
+        Assert.Equal(expected, VideoDialogue.FormatTimestamp(TimeSpan.FromMilliseconds(milliseconds)));
     }
 }

@@ -18,7 +18,7 @@ internal partial class VideoStudyWindow
             var restoreFocus = FocusManager?.GetFocusedElement() == ExitFullscreen;
             WindowState = windowedState;
             if (restoreFocus && !EnterFullscreen.Focus())
-                OpenVideo.Focus();
+                MoreButton.Focus();
         }
         else if (player is not null && PlaybackControls.IsEnabled)
         {

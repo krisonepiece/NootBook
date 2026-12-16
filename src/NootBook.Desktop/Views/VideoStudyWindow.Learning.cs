@@ -1,8 +1,10 @@
 using NootBook.Application.Media;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NootBook.Application.Analysis;
 using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
@@ -23,7 +25,10 @@ internal partial class VideoStudyWindow
     private bool compactStudyLayout;
     private readonly bool unavailableSource;
 
-    private bool IsSearching => !string.IsNullOrWhiteSpace(SubtitleSearch.Text);
+    private VideoDialogue[] searchHits = [];
+    private int searchHitIndex = -1;
+
+    private bool SearchOpen => SubtitleHeadSearch.IsVisible;
 
     internal static async Task ShowForNotebookAsync(Window owner, NotebookViewModel notebook,
         Guid? sourceId = null, Guid? dialogueId = null, bool chooseVideo = false)
@@ -57,6 +62,7 @@ internal partial class VideoStudyWindow
             {
                 requestedDialogue = null;
                 Status.Text = UiStrings.Get("UiVideoSourceChanged");
+                UpdateChooseVideoButton();
             }
             else if (chooseVideoOnOpen)
                 await RunVideoActionAsync(ChooseVideoAsync);
@@ -109,19 +115,18 @@ internal partial class VideoStudyWindow
             Status.Text = UiStrings.Get("UiVideoLocateSource");
     }
 
+    /// <summary>At 900px and narrower the video sits on top and the subtitles below (design §5.3).</summary>
     private void OnStudyLayoutSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        var compact = e.NewSize.Width < 850 && e.NewSize.Height >= 530;
+        var compact = e.NewSize.Width <= 900 && e.NewSize.Height >= 480;
         if (compact == compactStudyLayout)
             return;
         compactStudyLayout = compact;
         UpdateStudyColumns();
         StudyLayout.RowDefinitions = new(compact ? "5*,6*" : "*");
-        StudyLayout.RowSpacing = compact ? 8 : 0;
         Grid.SetColumn(SubtitleColumn, compact ? 0 : 1);
         Grid.SetRow(SubtitleColumn, compact ? 1 : 0);
-        Grid.SetRow(SubtitleSelectionLayer, compact ? 0 : 1);
-        Grid.SetRowSpan(SubtitleSelectionLayer, compact ? 2 : 1);
+        SubtitleColumn.Classes.Set("stacked", compact);
     }
 
     private void UpdateStudyColumns()
@@ -132,98 +137,179 @@ internal partial class VideoStudyWindow
             StudyLayout.ColumnDefinitions[1].MinWidth = 340;
     }
 
-    private void OnSubtitleModeChanged(object? sender, RoutedEventArgs e)
+    /// <summary>Search is an icon that expands in place of the pane title (Ctrl+F).</summary>
+    private void OnOpenSearch(object? sender, RoutedEventArgs e) => ShowSearch();
+
+    private void ShowSearch()
     {
-        if (sender is not RadioButton { IsChecked: true, Tag: string mode })
+        if (IsRecordingLine || timeline.Length == 0)
             return;
-        ShowOriginal = mode is "original" or "bilingual";
-        ShowTranslation = mode == "bilingual";
-        if (Transcript is not null)
-        {
-            if (!ShowOriginal)
-                ClearSubtitleSelection();
-            UpdateLineActions();
-        }
+        SubtitleHeadNormal.IsVisible = false;
+        SubtitleHeadSearch.IsVisible = true;
+        SubtitleSearch.Focus();
+        SubtitleSearch.SelectAll();
+        if (!string.IsNullOrWhiteSpace(SubtitleSearch.Text))
+            RefreshTranscript();
+    }
+
+    private void OnCloseSearch(object? sender, RoutedEventArgs e) => HideSearch();
+
+    private void HideSearch()
+    {
+        SubtitleHeadSearch.IsVisible = false;
+        SubtitleHeadNormal.IsVisible = true;
+        SubtitleSearch.Text = "";
+        RefreshTranscript();
+        ScrollToPlayback();
+        OpenSearch.Focus();
     }
 
     private void OnSubtitleSearchChanged(object? sender, TextChangedEventArgs e)
     {
-        if (Transcript is not null)
-            RefreshTranscript();
+        if (Transcript is null)
+            return;
+        RefreshTranscript();
+        if (searchHits.Length > 0)
+            Transcript.ScrollIntoView(searchHits[0]);
     }
 
-    private async void OnSubtitleSearchKeyDown(object? sender, KeyEventArgs e)
+    private void OnSubtitleSearchKeyDown(object? sender, KeyEventArgs e)
     {
-        if (!IsSearching || e.KeyModifiers != KeyModifiers.None)
-            return;
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;
-            OnReturnToPlayback(sender, e);
+            HideSearch();
         }
-        else if (e.Key is Key.Down or Key.Enter && Transcript.Items.Count > 0)
+        else if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
         {
             e.Handled = true;
-            if (Transcript.SelectedItem is VideoDialogue selected)
-                await JumpAsync(selected);
-            else
+            MoveSearchHit(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
+        }
+        else if (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.None && Transcript.ItemCount > 0)
+        {
+            e.Handled = true;
+            if (Transcript.SelectedItem is null)
                 Transcript.SelectedIndex = 0;
             Transcript.Focus();
         }
     }
 
+    private void OnSearchPrevious(object? sender, RoutedEventArgs e) => MoveSearchHit(-1);
+
+    private void OnSearchNext(object? sender, RoutedEventArgs e) => MoveSearchHit(1);
+
+    /// <summary>Scrolls to the previous or next hit without moving playback.</summary>
+    private void MoveSearchHit(int direction)
+    {
+        if (searchHits.Length == 0)
+            return;
+        searchHitIndex = (searchHitIndex + direction + searchHits.Length) % searchHits.Length;
+        Transcript.ScrollIntoView(searchHits[searchHitIndex]);
+        UpdateSearchCount();
+    }
+
+    private void UpdateSearchCount()
+    {
+        var searching = !string.IsNullOrWhiteSpace(SubtitleSearch.Text);
+        SearchCount.Text = !searching ? null : searchHitIndex >= 0
+            ? string.Format(UiStrings.Get("UiVideoSearchHitPosition"), searchHitIndex + 1, searchHits.Length)
+            : string.Format(UiStrings.Get("UiVideoSearchHits"), searchHits.Length);
+        SearchPrevious.IsEnabled = SearchNext.IsEnabled = searchHits.Length > 0;
+    }
+
+    /// <summary>Rebuilds the rows with their markings: loop range, loop pick and search hits (design §2.3).</summary>
     private void RefreshTranscript()
     {
         ClearSubtitleSelection();
         var selected = (Transcript.SelectedItem as VideoDialogue)?.Dialogue.Id;
-        var query = SubtitleSearch.Text?.Trim() ?? "";
-        var display = firstLoopCue is null ? timeline : timeline.Select(line => line with { LoopMarker = LoopCueLabel(line) }).ToArray();
-        var items = query.Length == 0 ? display : display.Select(line =>
+        var query = SearchOpen ? SubtitleSearch.Text?.Trim() ?? "" : "";
+        var looping = lastLoopCue is not null;
+        var items = timeline.Select(line =>
         {
-            var matched = MatchPreview(line.Original, query) ?? MatchPreview(line.Translation, query);
-            return matched is null ? null : line with { MatchPreview = matched };
-        }).OfType<VideoDialogue>().ToArray();
+            var id = line.Dialogue.Id;
+            var hit = IsSearchHit(line.Original, line.Translation, query);
+            var inLoop = looping && loopCueIds.Contains(id);
+            var edge = pickingSubtitleLoop && firstLoopCue?.Dialogue.Id == id;
+            var marker = LoopCueLabel(line);
+            return hit || inLoop || edge || marker is not null
+                ? line with { LoopMarker = marker, InLoop = inLoop, IsLoopEdge = edge, IsHit = hit, Query = hit ? query : null }
+                : line;
+        }).ToArray();
+        searchHits = items.Where(line => line.IsHit).ToArray();
+        searchHitIndex = -1;
         followingPlayback = true;
         Transcript.ItemsSource = items;
-        SelectLine(selected);
-        ReturnToPlayback.IsVisible = SearchCount.IsVisible = query.Length > 0;
-        SearchCount.Text = query.Length > 0
-            ? string.Format(UiStrings.Get(items.Length == 0 ? "UiVideoSearchEmpty" : "UiVideoSearchCount"), items.Length) : null;
+        SelectLine(selected, scroll: !SearchOpen);
+        SubtitleCount.Text = string.Format(UiStrings.Get("UiVideoSubtitleCount"), timeline.Length);
+        OpenSearch.IsEnabled = timeline.Length > 0;
+        UpdateSearchCount();
+        UpdatePracticedProgress();
+        Dispatcher.UIThread.Post(PlaceLineTools, DispatcherPriority.Loaded);
     }
 
-    internal static string? MatchPreview(string? text, string query)
-    {
-        if (text is null || query.Length == 0)
-            return null;
-        var index = text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-            return null;
-        var start = Math.Max(0, index - 24);
-        var end = Math.Min(text.Length, index + query.Length + 24);
-        return (start == 0 ? "" : "…") + text[start..index] + "［" + text.Substring(index, query.Length) + "］" +
-            text[(index + query.Length)..end] + (end == text.Length ? "" : "…");
-    }
+    /// <summary>Search matches the original or the translation, ignoring case.</summary>
+    internal static bool IsSearchHit(string? original, string? translation, string query) =>
+        query.Length > 0 && (original?.Contains(query, StringComparison.OrdinalIgnoreCase) == true ||
+            translation?.Contains(query, StringComparison.OrdinalIgnoreCase) == true);
 
-    private void SelectLine(Guid? id)
+    private void SelectLine(Guid? id, bool scroll = true)
     {
         followingPlayback = true;
         try
         {
             var line = Transcript.ItemsSource?.OfType<VideoDialogue>().FirstOrDefault(item => item.Dialogue.Id == id);
             Transcript.SelectedItem = line;
-            if (line is not null)
+            if (line is not null && scroll)
                 Transcript.ScrollIntoView(line);
         }
         finally { followingPlayback = false; }
+        PlaceLineTools();
     }
 
-    private void OnReturnToPlayback(object? sender, RoutedEventArgs e)
+    private void OnReturnToPlayback(object? sender, RoutedEventArgs e) => ScrollToPlayback();
+
+    /// <summary>「回到播放位置」: scrolls back to the playing line; the search stays open.</summary>
+    private void ScrollToPlayback()
     {
-        SubtitleSearch.Text = "";
         var position = currentTime ?? -1;
         var line = Array.FindLast(timeline, item => item.Dialogue.Start.TotalSeconds <= position);
-        SelectLine(line?.Dialogue.Id ?? (Transcript.SelectedItem as VideoDialogue)?.Dialogue.Id);
-        Transcript.Focus();
+        if (line is not null && (Transcript.SelectedItem as VideoDialogue)?.Dialogue.Id != line.Dialogue.Id)
+            SelectLine(line.Dialogue.Id);
+        else if (Transcript.SelectedItem is { } selected)
+            Transcript.ScrollIntoView(selected);
+    }
+
+    /// <summary>
+    /// The current line's tools sit directly under the highlighted line. The single tool strip moves into the selected
+    /// row's host; while no row is selected (or the row is recycled) it waits in a hidden parking host.
+    /// </summary>
+    private void PlaceLineTools()
+    {
+        Decorator host = LineToolsParking;
+        if (Transcript.SelectedItem is { } item && Transcript.ContainerFromItem(item) is { } container)
+            host = container.GetVisualDescendants().OfType<Decorator>().FirstOrDefault(decorator => decorator.Classes.Contains("lineToolsHost"))
+                ?? LineToolsParking;
+        if (ReferenceEquals(LineTools.Parent, host))
+            return;
+        var focused = FocusManager?.GetFocusedElement() as Control;
+        var restoreFocus = focused is not null && (focused == LineTools || LineTools.IsVisualAncestorOf(focused));
+        if (LineTools.Parent is Decorator previous)
+            previous.Child = null;
+        host.Child = LineTools;
+        if (restoreFocus && !ReferenceEquals(host, LineToolsParking))
+            Dispatcher.UIThread.Post(() => focused!.Focus(), DispatcherPriority.Loaded);
+    }
+
+    private void OnTranscriptContainerPrepared(object? sender, ContainerPreparedEventArgs e) =>
+        Dispatcher.UIThread.Post(PlaceLineTools, DispatcherPriority.Loaded);
+
+    private void OnTranscriptContainerClearing(object? sender, ContainerClearingEventArgs e)
+    {
+        if (e.Container.IsVisualAncestorOf(LineTools) && LineTools.Parent is Decorator previous)
+        {
+            previous.Child = null;
+            LineToolsParking.Child = LineTools;
+        }
     }
 
     private string? CardQuote => string.IsNullOrWhiteSpace(selectedQuote) ? null : selectedQuote;
@@ -232,7 +318,7 @@ internal partial class VideoStudyWindow
     {
         var line = Transcript.SelectedItem as VideoDialogue;
         currentCard = line is null ? null : FindQuickCard(line, line.Original.Trim());
-        CreateCard.IsVisible = editor is not null;
+        CreateCard.IsVisible = editor is not null && (currentCard is null || IsRecordingLine);
         ToolTip.SetTip(CreateCard, ShortcutLabel("UiVideoQuickCard", "Ctrl+K"));
         CreateCard.IsEnabled = (line is not null || !ShowsSelectionPanel && selectedSubtitleLine is not null) &&
             !savingCard && !IsRecordingLine;
@@ -272,7 +358,7 @@ internal partial class VideoStudyWindow
             }
         }
         else
-            Status.Text = editor.Message;
+            ShowWindowToast(editor.Message);
     });
 
     private static PinCard DraftForLine(VideoDialogue line, string quote)
@@ -313,7 +399,7 @@ internal partial class VideoStudyWindow
         var lines = timeline.Where(line => card.SourceIds.Contains(line.Dialogue.Id)).ToArray();
         if (lines.Length == 0 || lines.Length != card.SourceIds.Count)
             return null;
-        var track = AudioTrack.SelectedItem as MpvAudioTrack;
+        var track = selectedAudioTrack;
         var index = Array.FindIndex(current.AudioTracks.ToArray(), item => item.Id == track?.Id);
         var duration = double.IsFinite(current.Duration) && current.Duration > 0 ? (long)Math.Round(current.Duration * 1000) : 0;
         var start = lines.Min(line => line.Dialogue.Range.StartMs);
@@ -339,10 +425,10 @@ internal partial class VideoStudyWindow
             {
                 undone = true;
                 undoCard = null;
-                Status.Text = UiStrings.Get("UiCardDeleted");
+                ShowWindowToast(UiStrings.Get("UiCardDeleted"));
             }
             else
-                Status.Text = editor.Message;
+                ShowWindowToast(editor.Message);
         });
         return undone;
     }
@@ -368,8 +454,11 @@ internal partial class VideoStudyWindow
         var marked = Transcript.SelectedItem is VideoDialogue line && Sources.SelectedItem is VideoSource source &&
             difficultLines.TryGetValue((source.Id, line.Dialogue.Id), out var fingerprint) &&
             fingerprint == LearningCardSources.Fingerprint([line.Dialogue]);
-        var label = UiStrings.Get(marked ? "UiVideoDifficultActive" : "UiVideoPracticeLater");
-        SetToolLabel(MarkDifficult, label, marked, UiStrings.Get(marked ? "UiVideoRemoveDifficult" : "UiVideoPracticeLater"));
+        // 待練 keeps a short text label; the tooltip explains what it does.
+        MarkDifficultLabel.Text = UiStrings.Get(marked ? "UiVideoFlagShortActive" : "UiVideoFlagShort");
+        Avalonia.Automation.AutomationProperties.SetName(MarkDifficult, UiStrings.Get(marked ? "UiVideoDifficultActive" : "UiVideoPracticeLater"));
+        ToolTip.SetTip(MarkDifficult, UiStrings.Get(marked ? "UiVideoRemoveDifficult" : "UiVideoPracticeLater"));
+        MarkDifficult.Classes.Set("flagged", marked);
         MarkDifficult.IsEnabled = !savingDifficult && !openingInitialSource && !IsRecordingLine;
     }
 
@@ -397,7 +486,7 @@ internal partial class VideoStudyWindow
                 difficultLines[key] = fingerprint;
             }
             if (!closing)
-                Status.Text = UiStrings.Get(remove ? "UiVideoDifficultRemoved" : "UiVideoDifficultSaved");
+                ShowWindowToast(UiStrings.Get(remove ? "UiVideoDifficultRemoved" : "UiVideoDifficultSaved"));
         }
         catch (Exception exception) { if (!closing) ShowError(exception); }
         finally
@@ -411,18 +500,30 @@ internal partial class VideoStudyWindow
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || closing || HandleSubtitleSelectionShortcut(e) || HandleFullscreenShortcut(e) ||
-            e.KeyModifiers != KeyModifiers.Control)
+        if (e.Handled || closing || HandleSubtitleSelectionShortcut(e) || HandleFullscreenShortcut(e))
+            return;
+        if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && SearchOpen)
+        {
+            e.Handled = true;
+            HideSearch();
+            return;
+        }
+        if (e.KeyModifiers == KeyModifiers.None || e.KeySymbol == "?")
+        {
+            await HandleSingleKeyShortcutAsync(e);
+            return;
+        }
+        if (e.KeyModifiers != KeyModifiers.Control)
             return;
         if (e.Key == Key.F && !IsRecordingLine)
         {
             e.Handled = true;
-            SubtitleSearch.Focus();
-            SubtitleSearch.SelectAll();
+            ShowSearch();
             return;
         }
         if (e.Source is TextBox or NumericUpDown or ComboBox)
             return;
+        // The Ctrl shortcuts of earlier versions keep working next to the single-key ones.
         switch (e.Key)
         {
             case Key.M when RecordButton.IsEnabled:
@@ -448,29 +549,86 @@ internal partial class VideoStudyWindow
         }
     }
 
-    private async void OnShortcutHelp(object? sender, RoutedEventArgs e)
+    /// <summary>Space, ←/→, R, L, F, M and ? work while focus is not in a text field or slider.</summary>
+    private async Task HandleSingleKeyShortcutAsync(KeyEventArgs e)
     {
-        var close = new Button { Content = UiStrings.Get("UiClose"), IsCancel = true };
-        var rows = new StackPanel { Margin = new Thickness(20), Spacing = 8 };
-        foreach (var (label, shortcut) in new[]
+        if (e.Source is TextBox or NumericUpDown or ComboBox or Slider)
+            return;
+        if (e.KeySymbol == "?")
         {
-            ("UiVideoPlay", "Ctrl+Space"), ("UiVideoPreviousLine", "Ctrl+←"), ("UiVideoNextLine", "Ctrl+→"),
-            ("UiVideoSearch", "Ctrl+F"), ("UiPlayOriginal", "Ctrl+J"), ("UiVideoRecordShortcut", "Ctrl+M"), ("UiVideoQuickCard", "Ctrl+K"),
-            ("UiVideoFullscreen", "F11"), ("UiVideoExitFullscreen", "Esc"),
-        })
-            rows.Children.Add(new TextBlock { Text = ShortcutLabel(label, shortcut) });
-        if (ShowsSelectionPanel)
-            rows.Children.Add(new TextBlock { Text = ShortcutLabel("UiVideoSubtitleActions", "Ctrl+L") });
-        rows.Children.Add(close);
-        var dialog = new Window
+            e.Handled = true;
+            await ShowShortcutHelpAsync();
+            return;
+        }
+        if (IsRecordingLine && e.Key != Key.M)
+            return;
+        switch (e.Key)
         {
-            Title = UiStrings.Get("UiVideoShortcuts"), Width = 360, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = rows,
+            case Key.Space when player is not null:
+                e.Handled = true;
+                await TogglePauseAsync();
+                break;
+            case Key.Left or Key.Right when player is not null:
+                e.Handled = true;
+                await MoveLineAsync(e.Key == Key.Right);
+                break;
+            case Key.R when PlayOriginal.IsEnabled:
+                e.Handled = true;
+                await ReplayOriginalAsync();
+                break;
+            case Key.L when LoopLine.IsEnabled:
+                e.Handled = true;
+                await ToggleLineLoopAsync();
+                break;
+            case Key.F when FollowLine.IsEnabled:
+                e.Handled = true;
+                await ToggleFollowLineAsync();
+                break;
+            case Key.M when RecordButton.IsEnabled:
+                e.Handled = true;
+                await ToggleRecordingAsync();
+                break;
+        }
+    }
+
+    private async void OnShortcutHelp(object? sender, RoutedEventArgs e) => await ShowShortcutHelpAsync();
+
+    private async Task ShowShortcutHelpAsync()
+    {
+        var rows = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 16, RowSpacing = 10 };
+        var shortcuts = new List<(string Keys, string Label)>
+        {
+            (UiStrings.Get("UiKeySpace"), "UiVideoShortcutPlay"), ("← / →", "UiVideoShortcutLines"), ("R", "UiPlayOriginal"),
+            ("L", "UiVideoLoopLine"), ("F", "UiVideoShortcutFollow"), ("M", "UiVideoRecordShortcut"),
         };
+        if (editor is not null)
+            shortcuts.Add(("Ctrl + K", "UiVideoQuickCard"));
+        if (ShowsSelectionPanel)
+            shortcuts.Add(("Ctrl + L", "UiVideoShortcutExplain"));
+        shortcuts.AddRange([("Ctrl + F", "UiVideoSearch"), ("F11", "UiVideoFullscreen"), ("Esc", "UiVideoShortcutEscape"),
+            ("?", "UiVideoShortcuts")]);
+        foreach (var (keys, label) in shortcuts)
+        {
+            rows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var key = new Border
+            {
+                Classes = { "tag", "outline" }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = keys, Classes = { "mono" } },
+            };
+            var text = new TextBlock { Text = UiStrings.Get(label), TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(key, rows.RowDefinitions.Count - 1);
+            Grid.SetRow(text, rows.RowDefinitions.Count - 1);
+            Grid.SetColumn(text, 1);
+            rows.Children.Add(key);
+            rows.Children.Add(text);
+        }
+        var close = DialogShell.Primary(UiStrings.Get("UiVideoShortcutsDone"));
+        var dialog = DialogShell.Create(UiStrings.Get("UiVideoShortcuts"), rows, [close]);
         close.Click += (_, _) => dialog.Close();
         dialog.Opened += (_, _) => close.Focus();
         await dialog.ShowDialog(this);
-        ShortcutHelp.Focus();
+        if (!closing)
+            ShortcutHelp.Focus();
     }
 
     private static string ShortcutLabel(string label, string shortcut) => $"{UiStrings.Get(label)} ({shortcut})";

@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -29,12 +28,14 @@ internal partial class VideoStudyWindow
         LineActions.IsEnabled = hasLine;
         RecordButton.IsEnabled = hasLine && !startingRecording;
         PlayOriginal.IsEnabled = FollowLine.IsEnabled = LoopLine.IsEnabled = hasLine && player is not null && !IsRecordingLine;
-        ExplainLine.IsVisible = ShowsSelectionPanel && ShowOriginal;
+        ExplainLine.IsVisible = ShowsSelectionPanel;
         ExplainLine.IsEnabled = hasLine && !IsRecordingLine && explanationOperation is null;
         CompareRecording.IsEnabled = hasLine && player is not null && hasRecording && !IsRecordingLine;
         SetToolLabel(CompareRecording, UiStrings.Get(comparison is null ? "UiVideoCompare" : "UiVideoStopCompare"), comparison is not null);
-        PlayRecording.IsVisible = DeleteRecording.IsVisible = hasRecording;
-        PlayRecording.IsEnabled = DeleteRecording.IsEnabled = hasLine && !IsRecordingLine;
+        // 聽錄音 stays in place (disabled until there is a take); 刪除 only appears with a recording.
+        DeleteRecording.IsVisible = hasRecording && !recording.IsRecording;
+        PlayRecording.IsEnabled = DeleteRecording.IsEnabled = hasLine && hasRecording && !IsRecordingLine;
+        RefreshLineToolStates();
         UpdateRecordButton(hasRecording);
         UpdateDifficultAction();
         UpdateCardActions();
@@ -46,7 +47,8 @@ internal partial class VideoStudyWindow
         var active = recording.IsRecording;
         var label = UiStrings.Get(active ? "UiRecordingStop" : hasRecording ? "UiVideoRecordAgain" : "UiRecordingStart");
         RecordIcon.Data = (Geometry?)this.FindResource(active ? "IconStop" : "IconMicrophone");
-        RecordButton.Classes.Set("accent", active);
+        RecordButton.Classes.Set("pressed", active);
+        RecordButton.Classes.Set("recording", active);
         AutomationProperties.SetName(RecordButton, label);
         var details = UiStrings.Get(active ? "UiRecordingActive" : "UiRecordingPrivacy");
         ToolTip.SetTip(RecordButton, label + " (Ctrl+M)\n" + details);
@@ -56,7 +58,7 @@ internal partial class VideoStudyWindow
     private void RefreshRecordingControls()
     {
         PlaybackDetails.IsEnabled = Transcript.IsEnabled = SubtitleSearch.IsEnabled = ReturnToPlayback.IsEnabled = !IsRecordingLine;
-        Sources.IsEnabled = OpenVideo.IsEnabled = OpenVideoSettings.IsEnabled =
+        Sources.IsEnabled = ChooseVideo.IsEnabled = MoreButton.IsEnabled = OpenVideoSettings.IsEnabled =
             !IsRecordingLine && !videoActionInProgress;
         UpdateLineActions();
     }
@@ -70,11 +72,13 @@ internal partial class VideoStudyWindow
         try
         {
             StopComparison();
-            RecordingError.IsVisible = MicrophoneSettings.IsVisible = false;
+            RecordingProblem.IsVisible = false;
             if (recording.IsRecording)
             {
                 recordingTimer?.Stop();
                 recording.Stop();
+                MarkPracticed(line);
+                UpdatePracticedProgress();
             }
             else
             {
@@ -114,7 +118,7 @@ internal partial class VideoStudyWindow
                 if (error is not null)
                 {
                     RecordingError.Text = error;
-                    RecordingError.IsVisible = MicrophoneSettings.IsVisible = true;
+                    RecordingProblem.IsVisible = true;
                 }
             }
         }
@@ -167,7 +171,7 @@ internal partial class VideoStudyWindow
             await Task.Delay(duration, operation.Token);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
-        catch (Exception exception) { if (!closing) Status.Text = GetRecordingError(exception); }
+        catch (Exception exception) { if (!closing) ShowWindowToast(GetRecordingError(exception)); }
         finally
         {
             if (ReferenceEquals(comparison, operation))
@@ -196,32 +200,24 @@ internal partial class VideoStudyWindow
             if (!closing && !IsRecordingLine && ReferenceEquals(line, Transcript.SelectedItem))
                 recordingPlayer.Play(recording.GetPath(notebookId, line.Dialogue.Id));
         }
-        catch (Exception exception) { Status.Text = GetRecordingError(exception); }
+        catch (Exception exception) { ShowWindowToast(GetRecordingError(exception)); }
     }
 
     private async void OnDeleteRecording(object? sender, RoutedEventArgs e)
     {
         if (Transcript.SelectedItem is not VideoDialogue line || IsRecordingLine) return;
         var path = recording.GetPath(notebookId, line.Dialogue.Id);
-        var remove = new Button { Content = UiStrings.Get("UiRecordingDelete") };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var dialog = new Window
+        if (await DialogShell.ConfirmAsync(this, UiStrings.Get("UiRecordingDelete"), UiStrings.Get("UiRecordingConfirmDelete"),
+                UiStrings.Get("UiRecordingDelete"), danger: true, focusCancel: true))
         {
-            Title = UiStrings.Get("UiRecordingDelete"), Width = 440, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children =
+            try
             {
-                new TextBlock { Text = UiStrings.Get("UiRecordingConfirmDelete"), TextWrapping = TextWrapping.Wrap },
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { cancel, remove } },
-            } },
-        };
-        cancel.Click += (_, _) => dialog.Close(false);
-        remove.Click += (_, _) => dialog.Close(true);
-        dialog.Opened += (_, _) => cancel.Focus();
-        if (await dialog.ShowDialog<bool>(this))
-        {
-            try { StopComparison(); File.Delete(path); UpdateLineActions(); }
-            catch (Exception exception) { Status.Text = GetRecordingError(exception); }
+                StopComparison();
+                File.Delete(path);
+                UpdateLineActions();
+                UpdatePracticedProgress();
+            }
+            catch (Exception exception) { ShowWindowToast(GetRecordingError(exception)); }
         }
     }
 

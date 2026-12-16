@@ -19,10 +19,17 @@
         <StreamGeometry x:Key="IconCardPlus">M3,4 H17 V9 H15 V6 H5 V18 H11 V20 H3 Z M17,11 H19 V15 H23 V17 H19 V21 H17 V17 H13 V15 H17 Z M7,9 H13 V11 H7 Z M7,13 H11 V15 H7 Z</StreamGeometry>
         <StreamGeometry x:Key="IconShadowing">M9,3 A4,4 0 1 1 9,11 A4,4 0 1 1 9,3 Z M2,21 A7,7 0 0 1 16,21 Z M17,5 L18.4,3.6 A9,9 0 0 1 18.4,14.4 L17,13 A7,7 0 0 0 17,5 Z</StreamGeometry>
         <StreamGeometry x:Key="IconCompare">M3,10 H5 V14 H3 Z M7,6 H9 V18 H7 Z M11,9 H13 V15 H11 Z M15,4 H17 V20 H15 Z M19,8 H21 V16 H19 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconHeadphones">M201.89,54.66A103.43,103.43,0,0,0,128.79,24H128A104,104,0,0,0,24,128v56a24,24,0,0,0,24,24H64a24,24,0,0,0,24-24V144a24,24,0,0,0-24-24H40.36A88.12,88.12,0,0,1,190.54,65.93,87.39,87.39,0,0,1,215.65,120H192a24,24,0,0,0-24,24v40a24,24,0,0,0,24,24h24a24,24,0,0,0,24-24V128A103.41,103.41,0,0,0,201.89,54.66ZM64,136a8,8,0,0,1,8,8v40a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V136Zm160,48a8,8,0,0,1-8,8H192a8,8,0,0,1-8-8V144a8,8,0,0,1,8-8h24Z</StreamGeometry>
+        <StreamGeometry x:Key="IconKeyboard">M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192Zm-16-64a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,128Zm0-32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,96ZM72,160a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h8A8,8,0,0,1,72,160Zm96,0a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,160Zm40,0a8,8,0,0,1-8,8h-8a8,8,0,0,1,0-16h8A8,8,0,0,1,208,160Z</StreamGeometry>
     </Window.Resources>
     <Window.Styles>
-        <Style Selector="Grid.studyContent">
-            <Setter Property="Margin" Value="16,12,16,12" />
+        <!-- worker-video: video study window (design §2.3 state markings, redesign.md 影片學習視窗). -->
+        <Style Selector="Border.studyHeader">
+            <Setter Property="Background" Value="{DynamicResource RailBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="16,6" />
+            <Setter Property="MinHeight" Value="44" />
         </Style>
         <Style Selector="Button.fullscreenOnly">
             <Setter Property="IsVisible" Value="False" />
@@ -33,186 +40,303 @@
         <Style Selector="Window.videoFullscreen Button.fullscreenOnly">
             <Setter Property="IsVisible" Value="True" />
         </Style>
-        <Style Selector="Window.videoFullscreen Grid.studyContent">
-            <Setter Property="Margin" Value="8" />
-        </Style>
         <Style Selector="Border.playerBar">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1,0,1,1" />
-            <Setter Property="CornerRadius" Value="0,0,8,8" />
-            <Setter Property="Padding" Value="8,0,8,4" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="12,0,12,6" />
         </Style>
-        <Style Selector="Border.lineToolbar">
+        <Style Selector="TextBlock.playbackTime">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.speedButton">
+            <Setter Property="Width" Value="NaN" />
+            <Setter Property="MinWidth" Value="48" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+        </Style>
+        <Style Selector="Border.subtitlePane">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1,0,0,0" />
+        </Style>
+        <Style Selector="Border.subtitlePane.stacked">
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+        <Style Selector="Border.subtitleHead">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="16,8,8,8" />
+            <Setter Property="MinHeight" Value="52" />
+        </Style>
+        <Style Selector="Border.loopBanner">
+            <Setter Property="Background" Value="{DynamicResource LoopSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="16,8" />
+        </Style>
+        <!-- Subtitle list: the current line, the loop range and search hits each get their own marking (§2.3). -->
+        <Style Selector="ListBox.transcript ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,1" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="IsTabStop" Value="False" />
+        </Style>
+        <Style Selector="ListBox.transcript ListBoxItem:selected">
+            <Setter Property="IsTabStop" Value="True" />
+        </Style>
+        <Style Selector="ListBox.transcript ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.transcript ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.transcript ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+        </Style>
+        <Style Selector="Border.cue">
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="4" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+        </Style>
+        <Style Selector="Border.cue.inLoop">
+            <Setter Property="Background" Value="{DynamicResource LoopSoftBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected Border.cue.inLoop">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.cue.hit">
+            <Setter Property="BorderBrush" Value="{DynamicResource HitBrush}" />
+        </Style>
+        <Style Selector="Border.cue.loopPick">
+            <Setter Property="BorderBrush" Value="{DynamicResource LoopBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cueTime">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" />
+        </Style>
+        <Style Selector="Border.cue.inLoop TextBlock.cueTime, TextBlock.cueLoopMarker">
+            <Setter Property="Foreground" Value="{DynamicResource LoopBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cueLoopMarker">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="ListBoxItem:selected TextBlock.cueTime">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="views|SubtitleTextBlock.cueOriginal">
+            <Setter Property="FontSize" Value="{DynamicResource VideoSubtitleFontSize}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected views|SubtitleTextBlock.cueOriginal">
+            <Setter Property="FontSize" Value="{DynamicResource VideoCurrentSubtitleFontSize}" />
+        </Style>
+        <Style Selector="views|SubtitleTextBlock.cueTranslation">
+            <Setter Property="FontSize" Value="{DynamicResource VideoTranslationFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <!-- 隱藏 mode: every line but the current one is blurred for listening practice. -->
+        <Style Selector="ListBox.hiddenSubtitles ListBoxItem:not(:selected) StackPanel.cueText">
+            <Setter Property="Effect">
+                <BlurEffect Radius="6" />
+            </Setter>
+        </Style>
+        <Style Selector="StackPanel.lineTools">
+            <Setter Property="Margin" Value="68,0,8,8" />
+        </Style>
+        <Style Selector="StackPanel.lineTools Button.small:not(.toolIcon)">
+            <Setter Property="Padding" Value="8,2" />
         </Style>
         <Style Selector="Rectangle.toolSeparator">
             <Setter Property="Width" Value="1" />
-            <Setter Property="Height" Value="18" />
+            <Setter Property="Height" Value="20" />
             <Setter Property="Margin" Value="4,0" />
-            <Setter Property="Fill" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="Fill" Value="{DynamicResource LineStrongBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="Button.textTool">
-            <Setter Property="Width" Value="NaN" />
-            <Setter Property="MinWidth" Value="32" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="8,0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13" />
+        <Style Selector="Button.textIcon PathIcon">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
         </Style>
-        <Style Selector="Button.textTool:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+        <Style Selector="Button.flagged">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.recording PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.recordTime">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0" />
+        </Style>
+        <Style Selector="Border.windowToast">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.windowToast.shown">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
         </Style>
     </Window.Styles>
-    <Grid Classes="studyContent" RowDefinitions="Auto,*,Auto">
-        <!-- Header: material source picker, only when there is something to pick. -->
-        <DockPanel Margin="0,0,0,8" Classes="windowedStudyControl">
-            <DockPanel.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                    <Binding Path="#Sources.IsVisible" />
-                    <Binding Path="#OpenVideoSettings.IsVisible" />
-                </MultiBinding>
-            </DockPanel.IsVisible>
-            <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button x:Name="OpenVideoSettings" Click="OnOpenVideoSettings" IsVisible="False"
-                        Classes="toolIcon" ToolTip.Tip="{DynamicResource UiOpenVideoStudySettings}"
-                        AutomationProperties.Name="{DynamicResource UiOpenVideoStudySettings}">
-                    <PathIcon Data="{StaticResource IconSettings}" />
-                </Button>
-                <ComboBox x:Name="Sources" Classes="formChoice" MinWidth="0" MaxWidth="560" SelectionChanged="OnSourceChanged"
-                          AutomationProperties.Name="{DynamicResource UiSource}" />
-            </StackPanel>
-        </DockPanel>
-        <Grid Grid.Row="1" x:Name="StudyLayout" ColumnDefinitions="3*,2*" ColumnSpacing="16" SizeChanged="OnStudyLayoutSizeChanged">
-            <Grid x:Name="VideoColumn" RowDefinitions="*,Auto" SizeChanged="OnPlaybackColumnSizeChanged">
-                <Border Background="#10141D" CornerRadius="8,8,0,0" />
+    <Grid RowDefinitions="Auto,*">
+        <!-- In-window header: practice progress (the native title bar stays). -->
+        <Border Classes="studyHeader windowedStudyControl">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="16">
+                <ComboBox x:Name="Sources" Classes="formChoice" MinWidth="0" MaxWidth="420" VerticalAlignment="Center"
+                          SelectionChanged="OnSourceChanged" AutomationProperties.Name="{DynamicResource UiSource}" />
+                <StackPanel x:Name="PracticedProgress" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock x:Name="PracticedText" Classes="tabular" FontSize="13" VerticalAlignment="Center"
+                               Foreground="{DynamicResource SecondaryTextBrush}" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar x:Name="PracticedBar" Width="80" MinWidth="0" Minimum="0" Maximum="1" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="Status" Grid.Column="2" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding #Status.Text}" AutomationProperties.LiveSetting="Polite"
+                           IsVisible="{Binding #Status.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="ChooseVideo" Classes="small" Click="OnOpenVideo" IsVisible="False"
+                            Content="{DynamicResource UiVideoChoose}" />
+                    <Button x:Name="OpenVideoSettings" Classes="small" Click="OnOpenVideoSettings" IsVisible="False"
+                            Content="{DynamicResource UiOpenVideoStudySettings}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" x:Name="StudyLayout" ColumnDefinitions="3*,2*" SizeChanged="OnStudyLayoutSizeChanged">
+            <Grid x:Name="VideoColumn" RowDefinitions="*,Auto" Background="Black" SizeChanged="OnPlaybackColumnSizeChanged">
                 <views:VideoSurface x:Name="Surface" />
                 <ScrollViewer Grid.Row="1" x:Name="PlaybackDetails" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <Border Classes="playerBar">
-                        <StackPanel Spacing="2">
-                            <!-- Seek bar sits flush under the video, like mainstream players. -->
-                            <StackPanel x:Name="PlaybackControls" IsEnabled="False">
-                                <Slider x:Name="SeekBar" Minimum="0" Maximum="1" SmallChange="1" LargeChange="5" ValueChanged="OnSeekBarChanged"
-                                        Margin="0,-6,0,-10" AutomationProperties.Name="{DynamicResource UiVideoPosition}" />
-                                <Canvas x:Name="LoopTrack" Height="3" IsVisible="False" IsHitTestVisible="False" SizeChanged="OnLoopTrackSizeChanged">
-                                    <Border x:Name="LoopTrackRange" Height="3" Background="{DynamicResource LibraryNotebookBrush}" CornerRadius="2" />
+                        <StackPanel>
+                            <!-- Seek bar; the blue band marks the loop range (§2.3). -->
+                            <Panel x:Name="PlaybackControls" IsEnabled="False" Height="28">
+                                <Canvas x:Name="LoopTrack" Height="6" Margin="10,0" VerticalAlignment="Center" IsVisible="False"
+                                        IsHitTestVisible="False" SizeChanged="OnLoopTrackSizeChanged">
+                                    <Border x:Name="LoopTrackRange" Height="6" Background="{DynamicResource LoopBrush}" Opacity="0.55"
+                                            CornerRadius="3" />
                                 </Canvas>
-                            </StackPanel>
-                            <!-- One control row: transport + volume + time on the left, study tools on the right. -->
+                                <Slider x:Name="SeekBar" Minimum="0" Maximum="1" SmallChange="1" LargeChange="5" ValueChanged="OnSeekBarChanged"
+                                        VerticalAlignment="Center" Margin="0,-6" AutomationProperties.Name="{DynamicResource UiVideoPosition}" />
+                            </Panel>
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsEnabled="{Binding #PlaybackControls.IsEnabled}">
-                                    <Button Classes="toolIcon" x:Name="PreviousLine" Click="OnPreviousLine" ToolTip.Tip="{DynamicResource UiVideoPreviousLine}"
+                                    <Button Classes="toolIcon" x:Name="PreviousLine" Click="OnPreviousLine"
                                             AutomationProperties.Name="{DynamicResource UiVideoPreviousLine}">
-                                        <PathIcon Data="{StaticResource IconPrevious}" Width="13" Height="13" />
+                                        <PathIcon Data="{StaticResource IconPrevious}" />
                                     </Button>
                                     <Button x:Name="PlayPauseButton" Classes="toolIcon" Click="OnPlayPause"
-                                            AutomationProperties.Name="{DynamicResource UiVideoPlay}" ToolTip.Tip="{DynamicResource UiVideoPlay}">
-                                        <PathIcon x:Name="PlayPauseIcon" Data="{StaticResource IconPlay}" Width="15" Height="15" />
+                                            AutomationProperties.Name="{DynamicResource UiVideoPlay}">
+                                        <PathIcon x:Name="PlayPauseIcon" Data="{StaticResource IconPlay}" />
                                     </Button>
-                                    <Button Classes="toolIcon" x:Name="NextLine" Click="OnNextLine" ToolTip.Tip="{DynamicResource UiVideoNextLine}"
+                                    <Button Classes="toolIcon" x:Name="NextLine" Click="OnNextLine"
                                             AutomationProperties.Name="{DynamicResource UiVideoNextLine}">
-                                        <PathIcon Data="{StaticResource IconNext}" Width="13" Height="13" />
+                                        <PathIcon Data="{StaticResource IconNext}" />
                                     </Button>
-                                    <Button x:Name="VideoMute" Classes="toolIcon" Click="OnVideoMute" Margin="4,0,0,0"
-                                            ToolTip.Tip="{DynamicResource UiVideoMute}" AutomationProperties.Name="{DynamicResource UiVideoMute}">
-                                        <PathIcon x:Name="VideoVolumeIcon" Data="{StaticResource IconVideoSpeaker}" />
-                                    </Button>
-                                    <Slider x:Name="VideoVolume" Width="72" VerticalAlignment="Center" Minimum="0" Maximum="100"
-                                            Value="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnVideoVolumeChanged" AutomationProperties.Name="{DynamicResource UiVideoVolume}"
-                                            ToolTip.Tip="{Binding #VideoVolume.Value, StringFormat='{}{0:0}%'}" />
-                                    <TextBlock x:Name="PlaybackPosition" FontFamily="Consolas, monospace" FontSize="12" Margin="8,0,0,0"
-                                               VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}"
+                                    <TextBlock x:Name="PlaybackPosition" Classes="playbackTime" Margin="12,0"
                                                IsVisible="{Binding #PlaybackPosition.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                    <!-- 100LS progress as a compact badge; details and actions live in its flyout. -->
-                                    <Button x:Name="PracticePanel" Classes="textTool toolIcon" IsVisible="False" Margin="6,0,0,0"
-                                            AutomationProperties.Name="100LS">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <PathIcon Data="{StaticResource IconPracticeTarget}" Width="14" Height="14" />
-                                            <TextBlock x:Name="PracticeBadgeText" FontFamily="Consolas, monospace" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <Button x:Name="ClearRange" IsVisible="False" Classes="small ghost textIcon" Click="OnClearRange" IsEnabled="False"
+                                            AutomationProperties.Name="{DynamicResource UiVideoClearRange}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconClearRange}" />
+                                            <TextBlock Text="{DynamicResource UiVideoClearRange}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <!-- 100LS: a labelled badge; details and actions live in its flyout. -->
+                                    <Button x:Name="PracticePanel" Classes="small ghost textIcon" IsVisible="False">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconPracticeTarget}" />
+                                            <TextBlock Text="100LS" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="PracticeBadgeText" Classes="mono" FontSize="12" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Button.Flyout>
-                                            <Flyout Placement="TopEdgeAlignedLeft">
-                                                <StackPanel Spacing="4" MaxWidth="300">
+                                            <Flyout Placement="TopEdgeAlignedRight">
+                                                <StackPanel Spacing="8" Width="280">
                                                     <TextBlock x:Name="PracticeCount" FontWeight="SemiBold" TextWrapping="Wrap"
                                                                AutomationProperties.LiveSetting="Polite" />
-                                                    <TextBlock x:Name="PracticeProgress" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                    <ProgressBar x:Name="PracticeCountBar" Minimum="0" Maximum="1" />
+                                                    <TextBlock x:Name="PracticeProgress" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}"
                                                                TextWrapping="Wrap" />
-                                                    <TextBlock x:Name="PracticeStatus" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                    <ProgressBar x:Name="PracticeProgressBar" Minimum="0" Maximum="100"
+                                                                 IsVisible="{Binding #PracticeProgress.IsVisible}" />
+                                                    <TextBlock x:Name="PracticeStatus" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}"
                                                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                                                    <Button x:Name="PracticeAction" IsVisible="False" Margin="0,6,0,0" Click="OnPracticeAction">
+                                                    <Button x:Name="PracticeAction" Classes="small" IsVisible="False" Click="OnPracticeAction">
                                                         <TextBlock x:Name="PracticeActionLabel" TextWrapping="Wrap" />
                                                     </Button>
                                                 </StackPanel>
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                    <ComboBox x:Name="AudioTrack" SelectionChanged="OnAudioTrackChanged" IsVisible="False" MaxWidth="180"
-                                              VerticalAlignment="Center" IsEnabled="{Binding #PlaybackControls.IsEnabled}"
-                                              AutomationProperties.Name="{DynamicResource UiVideoAudioTrack}" ToolTip.Tip="{DynamicResource UiVideoAudioTrack}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="2" IsEnabled="{Binding #PlaybackControls.IsEnabled}">
-                                        <Button x:Name="ClearRange" IsVisible="False" Classes="toolIcon" Click="OnClearRange" IsEnabled="False"
-                                                ToolTip.Tip="{DynamicResource UiVideoClearRange}" AutomationProperties.Name="{DynamicResource UiVideoClearRange}">
-                                            <PathIcon Data="{StaticResource IconClearRange}" Width="12" Height="12" />
-                                        </Button>
-                                        <!-- Hidden numeric model keeps the existing speed parsing and limits; the button is the visible picker. -->
-                                        <NumericUpDown x:Name="Speed" IsVisible="False" Minimum="0.5" Maximum="2" Increment="0.1" ClipValueToMinMax="True"
-                                                       ValueChanged="OnSpeedChanged" />
-                                        <Button x:Name="SpeedButton" Classes="textTool toolIcon" MinWidth="48"
-                                                Content="{Binding #Speed.Value, StringFormat='{}{0:0.0#}×'}"
-                                                ToolTip.Tip="{DynamicResource UiVideoSpeed}" AutomationProperties.Name="{DynamicResource UiVideoSpeed}">
-                                            <Button.Flyout>
-                                                <MenuFlyout Placement="TopEdgeAlignedRight">
-                                                    <MenuItem Header="0.5×" Tag="0.5" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="0.6×" Tag="0.6" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="0.7×" Tag="0.7" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="0.8×" Tag="0.8" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="0.9×" Tag="0.9" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="1.0×" Tag="1.0" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="1.1×" Tag="1.1" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="1.25×" Tag="1.25" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="1.5×" Tag="1.5" Click="OnSpeedPreset" />
-                                                    <MenuItem Header="2.0×" Tag="2.0" Click="OnSpeedPreset" />
-                                                </MenuFlyout>
-                                            </Button.Flyout>
-                                        </Button>
-                                    </StackPanel>
+                                    <!-- Hidden numeric model keeps the existing speed parsing and limits; the button is the visible picker. -->
+                                    <NumericUpDown x:Name="Speed" IsVisible="False" Minimum="0.5" Maximum="2" Increment="0.1" ClipValueToMinMax="True"
+                                                   ValueChanged="OnSpeedChanged" />
+                                    <Button x:Name="SpeedButton" Classes="toolIcon speedButton" IsEnabled="{Binding #PlaybackControls.IsEnabled}"
+                                            Content="{Binding #Speed.Value, StringFormat='{}{0:0.0#}×'}"
+                                            ToolTip.Tip="{DynamicResource UiVideoSpeed}" AutomationProperties.Name="{DynamicResource UiVideoSpeed}">
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="TopEdgeAlignedRight" />
+                                        </Button.Flyout>
+                                    </Button>
                                     <Button x:Name="SubtitleModeButton" Classes="toolIcon"
                                             ToolTip.Tip="{DynamicResource UiVideoSubtitleMode}" AutomationProperties.Name="{DynamicResource UiVideoSubtitleMode}">
                                         <PathIcon Data="{StaticResource IconSubtitles}" />
                                         <Button.Flyout>
-                                            <Flyout Placement="TopEdgeAlignedRight">
-                                                <StackPanel Spacing="2">
-                                                    <RadioButton GroupName="VideoSubtitleMode" Tag="original" Content="{DynamicResource UiVideoOriginalOnly}"
-                                                                 IsCheckedChanged="OnSubtitleModeChanged" />
-                                                    <RadioButton GroupName="VideoSubtitleMode" Tag="bilingual" Content="{DynamicResource UiVideoBilingual}"
-                                                                 IsChecked="True" IsCheckedChanged="OnSubtitleModeChanged" />
-                                                    <RadioButton GroupName="VideoSubtitleMode" Tag="hidden" Content="{DynamicResource UiVideoHideSubtitles}"
-                                                                 IsCheckedChanged="OnSubtitleModeChanged" />
+                                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                                                <MenuItem x:Name="ModeOriginal" Tag="original" Header="{DynamicResource UiVideoOriginalOnly}"
+                                                          ToggleType="Radio" GroupName="VideoSubtitleMode" Click="OnSubtitleModeChanged" />
+                                                <MenuItem x:Name="ModeBilingual" Tag="bilingual" Header="{DynamicResource UiVideoBilingual}"
+                                                          ToggleType="Radio" GroupName="VideoSubtitleMode" IsChecked="True" Click="OnSubtitleModeChanged" />
+                                                <MenuItem x:Name="ModeHidden" Tag="hidden" Header="{DynamicResource UiVideoHideSubtitles}"
+                                                          ToggleType="Radio" GroupName="VideoSubtitleMode" Click="OnSubtitleModeChanged" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="VideoVolumeButton" Classes="toolIcon" IsEnabled="{Binding #PlaybackControls.IsEnabled}"
+                                            ToolTip.Tip="{DynamicResource UiVideoVolume}" AutomationProperties.Name="{DynamicResource UiVideoVolume}">
+                                        <PathIcon x:Name="VideoVolumeIcon" Data="{StaticResource IconVideoSpeaker}" />
+                                        <Button.Flyout>
+                                            <Flyout Placement="Top">
+                                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                                    <Slider x:Name="VideoVolume" Orientation="Vertical" Height="120" HorizontalAlignment="Center"
+                                                            Minimum="0" Maximum="100" Value="100" SmallChange="1" LargeChange="10" TickFrequency="1"
+                                                            IsSnapToTickEnabled="True" ValueChanged="OnVideoVolumeChanged"
+                                                            AutomationProperties.Name="{DynamicResource UiVideoVolume}" />
+                                                    <TextBlock Classes="mono caption" HorizontalAlignment="Center"
+                                                               Text="{Binding #VideoVolume.Value, StringFormat='{}{0:0}'}" />
+                                                    <Button x:Name="VideoMute" Classes="toolIcon small" Click="OnVideoMute" HorizontalAlignment="Center">
+                                                        <PathIcon x:Name="VideoMuteIcon" Data="{StaticResource IconVideoSpeaker}" />
+                                                    </Button>
                                                 </StackPanel>
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>
-                                    <StackPanel Classes="windowedStudyControl" Orientation="Horizontal" Spacing="2">
-                                        <Button x:Name="OpenVideo" Classes="toolIcon" Click="OnOpenVideo"
-                                                ToolTip.Tip="{DynamicResource UiVideoChoose}" AutomationProperties.Name="{DynamicResource UiVideoChoose}">
-                                            <PathIcon x:Name="OpenVideoIcon" Data="{StaticResource IconFolderOpen}" />
-                                        </Button>
-                                        <Button x:Name="EnterFullscreen" Classes="toolIcon" Click="OnToggleFullscreen" IsEnabled="{Binding #PlaybackControls.IsEnabled}"
-                                                ToolTip.Tip="{DynamicResource UiVideoEnterFullscreenHint}" AutomationProperties.Name="{DynamicResource UiVideoFullscreen}">
-                                            <PathIcon Data="{StaticResource IconVideoFullscreen}" />
-                                        </Button>
-                                    </StackPanel>
+                                    <Button x:Name="MoreButton" Classes="toolIcon windowedStudyControl"
+                                            ToolTip.Tip="{DynamicResource UiVideoMore}" AutomationProperties.Name="{DynamicResource UiVideoMore}">
+                                        <PathIcon Data="{StaticResource IconMore}" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="TopEdgeAlignedRight" />
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="EnterFullscreen" Classes="toolIcon windowedStudyControl" Click="OnToggleFullscreen"
+                                            IsEnabled="{Binding #PlaybackControls.IsEnabled}"
+                                            ToolTip.Tip="{DynamicResource UiVideoEnterFullscreenHint}" AutomationProperties.Name="{DynamicResource UiVideoFullscreen}">
+                                        <PathIcon Data="{StaticResource IconVideoFullscreen}" />
+                                    </Button>
                                     <Button x:Name="ExitFullscreen" Classes="toolIcon fullscreenOnly" Click="OnToggleFullscreen"
                                             ToolTip.Tip="{DynamicResource UiVideoExitFullscreenHint}" AutomationProperties.Name="{DynamicResource UiVideoExitFullscreen}">
                                         <PathIcon Data="{StaticResource IconVideoExitFullscreen}" />
@@ -226,134 +350,201 @@
                     </Border>
                 </ScrollViewer>
             </Grid>
-            <Grid x:Name="SubtitleColumn" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
-                <StackPanel Spacing="6">
-                    <Border x:Name="SubtitleImportActions" IsVisible="False" Classes="studySection" Padding="12">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{DynamicResource UiVideoNoSubtitles}" TextWrapping="Wrap" />
-                            <WrapPanel ItemSpacing="6" LineSpacing="6">
-                                <Button x:Name="GenerateSubtitles" Click="OnGeneratePlayerSubtitles"
+            <Border x:Name="SubtitleColumn" Grid.Column="1" Classes="subtitlePane">
+                <Grid x:Name="SubtitleRows" RowDefinitions="Auto,Auto,Auto,*">
+                    <!-- Header: 「字幕 30 句」 and a few icons; search expands in place. -->
+                    <Border Classes="subtitleHead">
+                        <Panel>
+                            <Grid x:Name="SubtitleHeadNormal" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource UiVideoSubtitlesTitle}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SubtitleCount" Classes="caption tabular" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="OpenSearch" Classes="toolIcon" Click="OnOpenSearch">
+                                        <PathIcon Data="{StaticResource IconSearch}" />
+                                    </Button>
+                                    <Button x:Name="SubtitleLoop" Classes="toolIcon" Click="OnSubtitleLoop"
+                                            ToolTip.Tip="{DynamicResource UiVideoMultiLoop}" AutomationProperties.Name="{DynamicResource UiVideoMultiLoop}">
+                                        <PathIcon Data="{StaticResource IconMultiLoop}" />
+                                    </Button>
+                                    <Panel Classes="windowedStudyControl">
+                                        <Button x:Name="ManagePlayerSubtitles" Classes="toolIcon" IsVisible="False" Click="OnManagePlayerSubtitles">
+                                            <PathIcon Data="{StaticResource IconSubtitles}" />
+                                        </Button>
+                                    </Panel>
+                                    <Button x:Name="ShortcutHelp" Classes="toolIcon" Click="OnShortcutHelp">
+                                        <PathIcon Data="{StaticResource IconKeyboard}" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="SubtitleHeadSearch" IsVisible="False" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+                                <TextBox x:Name="SubtitleSearch" TextChanged="OnSubtitleSearchChanged" KeyDown="OnSubtitleSearchKeyDown" Margin="0,0,6,0"
+                                         PlaceholderText="{DynamicResource UiVideoSearchPlaceholder}" AutomationProperties.Name="{DynamicResource UiVideoSearch}">
+                                    <TextBox.InnerLeftContent>
+                                        <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="10,0,0,0"
+                                                  Foreground="{DynamicResource TertiaryTextBrush}" />
+                                    </TextBox.InnerLeftContent>
+                                </TextBox>
+                                <TextBlock x:Name="SearchCount" Grid.Column="1" Classes="tabular" FontSize="12" Margin="0,0,4,0"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                           AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="SearchPrevious" Grid.Column="2" Classes="toolIcon small" Click="OnSearchPrevious"
+                                        ToolTip.Tip="{DynamicResource UiVideoSearchPrevious}" AutomationProperties.Name="{DynamicResource UiVideoSearchPrevious}">
+                                    <PathIcon Data="{StaticResource IconChevronUp}" />
+                                </Button>
+                                <Button x:Name="SearchNext" Grid.Column="3" Classes="toolIcon small" Click="OnSearchNext"
+                                        ToolTip.Tip="{DynamicResource UiVideoSearchNext}" AutomationProperties.Name="{DynamicResource UiVideoSearchNext}">
+                                    <PathIcon Data="{StaticResource IconChevronDown}" />
+                                </Button>
+                                <Button x:Name="ReturnToPlayback" Grid.Column="4" Classes="toolIcon small" Click="OnReturnToPlayback"
+                                        ToolTip.Tip="{DynamicResource UiVideoReturnToPlayback}" AutomationProperties.Name="{DynamicResource UiVideoReturnToPlayback}">
+                                    <PathIcon Data="{StaticResource IconPracticeTarget}" />
+                                </Button>
+                                <Button x:Name="CloseSearch" Grid.Column="5" Classes="toolIcon small" Click="OnCloseSearch"
+                                        ToolTip.Tip="{DynamicResource UiVideoSearchClose}" AutomationProperties.Name="{DynamicResource UiVideoSearchClose}">
+                                    <PathIcon Data="{StaticResource IconClose}" />
+                                </Button>
+                            </Grid>
+                        </Panel>
+                    </Border>
+                    <!-- Multi-line loop: instructions and actions while picking, the range while looping. -->
+                    <Border Grid.Row="1" x:Name="LoopBanner" Classes="loopBanner" IsVisible="False">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <PathIcon Data="{StaticResource IconMultiLoop}" Width="18" Height="18" Foreground="{DynamicResource LoopBrush}"
+                                      VerticalAlignment="Top" Margin="0,1,0,0" />
+                            <TextBlock x:Name="LoopBannerText" Grid.Column="1" FontSize="13" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="6" LineSpacing="6">
+                                <Button x:Name="ChooseLoopCue" Classes="small accent" Click="OnChooseLoopCue" />
+                                <Button x:Name="ExitLoop" Classes="small ghost" Click="OnSubtitleLoop" Content="{DynamicResource UiVideoExitLoop}" />
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+                    <!-- AI explanation / selection actions slide in above the list. -->
+                    <Decorator Grid.Row="2" x:Name="ExplainHost" />
+                    <Panel Grid.Row="3">
+                        <StackPanel x:Name="SubtitleImportActions" IsVisible="False" Classes="emptyState" Margin="24">
+                            <PathIcon Data="{StaticResource IconSubtitles}" />
+                            <TextBlock Classes="emptyTitle" Text="{DynamicResource UiVideoNoSubtitles}" />
+                            <TextBlock Text="{DynamicResource UiVideoNoSubtitlesHint}" TextWrapping="Wrap" TextAlignment="Center" />
+                            <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Center">
+                                <Button x:Name="GenerateSubtitles" Classes="accent" Click="OnGeneratePlayerSubtitles"
                                         Content="{DynamicResource UiGenerateSubtitles}" />
                                 <Button Click="OnChoosePlayerSubtitles" Content="{DynamicResource UiChooseSourceSubtitles}" />
                             </WrapPanel>
                         </StackPanel>
-                    </Border>
-                    <!-- Search + transcript-level tools in a single row. -->
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" IsVisible="{Binding !#SubtitleImportActions.IsVisible}">
-                        <TextBox x:Name="SubtitleSearch" TextChanged="OnSubtitleSearchChanged" KeyDown="OnSubtitleSearchKeyDown"
-                                 PlaceholderText="{DynamicResource UiVideoSearch}" AutomationProperties.Name="{DynamicResource UiVideoSearch}" />
-                        <Button x:Name="ReturnToPlayback" Grid.Column="1" Content="{DynamicResource UiVideoReturnToPlayback}"
-                                IsVisible="False" Click="OnReturnToPlayback" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
-                            <Button x:Name="SubtitleLoop" Classes="toolIcon" Click="OnSubtitleLoop"
-                                    ToolTip.Tip="{DynamicResource UiVideoMultiLoop}" AutomationProperties.Name="{DynamicResource UiVideoMultiLoop}">
-                                <PathIcon Data="{StaticResource IconMultiLoop}" />
-                            </Button>
-                            <Panel Classes="windowedStudyControl">
-                                <Button x:Name="ManagePlayerSubtitles" Classes="toolIcon" IsVisible="False" Click="OnManagePlayerSubtitles">
-                                    <PathIcon Data="{StaticResource IconSubtitles}" />
-                                </Button>
-                            </Panel>
-                            <Button x:Name="ShortcutHelp" Classes="textTool toolIcon" Click="OnShortcutHelp" Content="?"
-                                    ToolTip.Tip="{DynamicResource UiVideoShortcuts}" AutomationProperties.Name="{DynamicResource UiVideoShortcuts}" />
-                        </StackPanel>
-                    </Grid>
-                    <Button x:Name="ChooseLoopCue" IsVisible="False" Click="OnChooseLoopCue" Classes="accent" HorizontalAlignment="Left" />
-                    <TextBlock x:Name="SearchCount" IsVisible="False" Classes="muted" FontSize="12" AutomationProperties.LiveSetting="Polite" />
-                    <!-- Per-line tools as an icon toolbar; every button carries a tooltip and accessible name. -->
-                    <Border Classes="lineToolbar" IsVisible="{Binding !#SubtitleImportActions.IsVisible}">
-                        <WrapPanel x:Name="LineActions" ItemSpacing="2" LineSpacing="2" IsEnabled="False">
-                            <Button x:Name="PlayOriginal" Classes="toolIcon" Click="OnPlayOriginal" IsEnabled="False"
-                                    AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
-                                <PathIcon Data="{StaticResource IconRefresh}" />
-                            </Button>
-                            <Button x:Name="LoopLine" Classes="toolIcon" Click="OnLoopLine"
-                                    ToolTip.Tip="{DynamicResource UiVideoLoopLine}" AutomationProperties.Name="{DynamicResource UiVideoLoopLine}">
-                                <PathIcon Data="{StaticResource IconLoopLine}" />
-                            </Button>
-                            <Button x:Name="FollowLine" Classes="toolIcon" Click="OnFollowLine"
-                                    ToolTip.Tip="{DynamicResource UiVideoFollowLine}" AutomationProperties.Name="{DynamicResource UiVideoFollowLine}">
-                                <PathIcon Data="{StaticResource IconShadowing}" />
-                            </Button>
-                            <Rectangle Classes="toolSeparator" />
-                            <Button x:Name="RecordButton" Classes="toolIcon" Click="OnRecord" IsEnabled="False"
-                                    AutomationProperties.HelpText="{DynamicResource UiRecordingPrivacy}">
-                                <PathIcon x:Name="RecordIcon" Data="{StaticResource IconMicrophone}" />
-                            </Button>
-                            <TextBlock x:Name="RecordTime" IsVisible="False" VerticalAlignment="Center" FontFamily="Consolas, monospace" Margin="2,0" />
-                            <Button x:Name="CompareRecording" Classes="toolIcon" Click="OnCompareRecording" IsEnabled="False"
-                                    ToolTip.Tip="{DynamicResource UiVideoCompare}" AutomationProperties.Name="{DynamicResource UiVideoCompare}">
-                                <PathIcon Data="{StaticResource IconCompare}" />
-                            </Button>
-                            <Button x:Name="PlayRecording" Classes="toolIcon" Click="OnPlayRecording" IsVisible="False"
-                                    ToolTip.Tip="{DynamicResource UiRecordingPlay}" AutomationProperties.Name="{DynamicResource UiRecordingPlay}">
-                                <PathIcon Data="{StaticResource IconAudioFile}" />
-                            </Button>
-                            <Button x:Name="DeleteRecording" Classes="toolIcon" Click="OnDeleteRecording" IsVisible="False"
-                                    ToolTip.Tip="{DynamicResource UiRecordingDelete}" AutomationProperties.Name="{DynamicResource UiRecordingDelete}">
-                                <PathIcon Data="{StaticResource IconTrash}" />
-                            </Button>
-                            <Button x:Name="MicrophoneSettings" Classes="toolIcon" Click="OnMicrophoneSettings" IsVisible="False"
-                                    ToolTip.Tip="{DynamicResource UiMicrophoneSettings}" AutomationProperties.Name="{DynamicResource UiMicrophoneSettings}">
-                                <PathIcon Data="{StaticResource IconSettings}" />
-                            </Button>
-                            <Rectangle Classes="toolSeparator" />
-                            <Button x:Name="MarkDifficult" Classes="toolIcon" Click="OnMarkDifficult"
-                                    ToolTip.Tip="{DynamicResource UiVideoPracticeLater}" AutomationProperties.Name="{DynamicResource UiVideoPracticeLater}">
-                                <PathIcon Data="{StaticResource IconFlag}" />
-                            </Button>
-                            <Button x:Name="CreateCard" Classes="toolIcon" Click="OnCreateCurrentCard"
-                                    AutomationProperties.Name="{DynamicResource UiVideoQuickCard}">
-                                <PathIcon Data="{StaticResource IconCardPlus}" />
-                            </Button>
-                            <Button x:Name="ExplainLine" Classes="toolIcon" Click="OnExplainLine"
-                                    ToolTip.Tip="{DynamicResource UiVideoExplainLineTip}" AutomationProperties.Name="{DynamicResource UiVideoExplainLine}">
-                                <PathIcon Data="{StaticResource IconGenerate}" />
-                            </Button>
-                        </WrapPanel>
-                    </Border>
-                    <TextBlock x:Name="RecordingError" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                    <WrapPanel x:Name="CardActions" IsVisible="False" ItemSpacing="6" LineSpacing="4">
-                        <TextBlock x:Name="CardStatus" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                        <Button Content="{DynamicResource UiVideoEditCard}" Click="OnEditQuickCard" />
-                        <Button x:Name="UndoQuickCard" Content="{DynamicResource UiUndo}" Click="OnUndoQuickCard" />
-                    </WrapPanel>
-                </StackPanel>
-                <ListBox Grid.Row="1" x:Name="Transcript" SelectionChanged="OnDialogueSelected" KeyDown="OnTranscriptLoopKeyDown"
-                         Padding="4" IsVisible="{Binding !#SubtitleImportActions.IsVisible}" AutomationProperties.Name="{DynamicResource UiSubtitles}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="views:VideoDialogue">
-                            <Grid ColumnDefinitions="60,*" ColumnSpacing="6" Margin="0,2">
-                                <StackPanel Spacing="2" Margin="0,3,0,0">
-                                    <TextBlock Text="{Binding Timestamp}" Classes="sectionLabel" FontFamily="Consolas, monospace" FontSize="11" />
-                                    <TextBlock Text="{Binding LoopMarker}" IsVisible="{Binding HasLoopMarker}" Classes="sectionLabel"
-                                               Foreground="{DynamicResource LibraryNotebookBrush}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <views:SubtitleTextBlock Text="{Binding Original}" TextWrapping="Wrap" FontWeight="SemiBold"
-                                        IsTabStop="{Binding $parent[ListBoxItem].IsSelected}"
-                                        Cursor="Ibeam" Background="Transparent" HorizontalAlignment="Left"
-                                        FontSize="{Binding $parent[views:VideoStudyWindow].SubtitleSize}"
-                                        IsVisible="{Binding $parent[views:VideoStudyWindow].ShowOriginal}"
-                                        PropertyChanged="OnOriginalSelectionChanged" SelectionCompleted="OnOriginalSelectionCompleted" />
-                                    <TextBlock Text="{Binding MatchPreview}" TextWrapping="Wrap" FontWeight="SemiBold"
-                                               IsVisible="{Binding HasMatchPreview}" />
-                                    <SelectableTextBlock Text="{Binding Translation}" TextWrapping="Wrap" IsTabStop="False"
-                                        Foreground="{DynamicResource SecondaryTextBrush}"
-                                        IsHitTestVisible="{Binding $parent[ListBoxItem].IsSelected}"
-                                        FontSize="{Binding $parent[views:VideoStudyWindow].SubtitleSize}"
-                                        IsVisible="{Binding $parent[views:VideoStudyWindow].ShowTranslation}" />
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <Canvas Grid.Row="1" x:Name="SubtitleSelectionLayer" ClipToBounds="True"
-                        SizeChanged="OnSubtitleSelectionLayerSizeChanged" />
-            </Grid>
+                        <ListBox x:Name="Transcript" Classes="transcript" SelectionChanged="OnDialogueSelected" KeyDown="OnTranscriptLoopKeyDown"
+                                 Padding="8" KeyboardNavigation.TabNavigation="Continue"
+                                 IsVisible="{Binding !#SubtitleImportActions.IsVisible}" AutomationProperties.Name="{DynamicResource UiSubtitles}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="views:VideoDialogue">
+                                    <Border Classes="cue" Classes.inLoop="{Binding InLoop}" Classes.hit="{Binding IsHit}"
+                                            Classes.loopPick="{Binding IsLoopEdge}">
+                                        <StackPanel>
+                                            <Grid ColumnDefinitions="48,*" ColumnSpacing="12" Margin="9,8,12,8">
+                                                <StackPanel Spacing="2" Margin="0,3,0,0">
+                                                    <TextBlock Text="{Binding Timestamp}" Classes="cueTime" />
+                                                    <TextBlock Text="{Binding LoopMarker}" IsVisible="{Binding HasLoopMarker}" Classes="cueLoopMarker" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="2" Classes="cueText">
+                                                    <views:SubtitleTextBlock Classes="cueOriginal" Text="{Binding Original}" HighlightQuery="{Binding Query}"
+                                                        TextWrapping="Wrap" FontWeight="SemiBold"
+                                                        IsTabStop="{Binding $parent[ListBoxItem].IsSelected}"
+                                                        Cursor="Ibeam" Background="Transparent" HorizontalAlignment="Left"
+                                                        PropertyChanged="OnOriginalSelectionChanged" SelectionCompleted="OnOriginalSelectionCompleted" />
+                                                    <views:SubtitleTextBlock Classes="cueTranslation" Text="{Binding Translation}" HighlightQuery="{Binding Query}"
+                                                        TextWrapping="Wrap" IsTabStop="False"
+                                                        IsHitTestVisible="{Binding $parent[ListBoxItem].IsSelected}"
+                                                        IsVisible="{Binding $parent[views:VideoStudyWindow].ShowTranslation}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Decorator Classes="lineToolsHost" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Border x:Name="WindowToast" Classes="toast windowToast" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                Margin="12,0,12,16">
+                            <TextBlock x:Name="WindowToastText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,8,4"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </Border>
+                    </Panel>
+                </Grid>
+            </Border>
         </Grid>
-        <TextBlock Grid.Row="2" x:Name="Status" Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
-                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                   IsVisible="{Binding #Status.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <!-- The current line's tools move under the highlighted line; this hidden host keeps them while no line is current. -->
+        <Decorator x:Name="LineToolsParking" Grid.Row="1" IsVisible="False">
+            <StackPanel x:Name="LineTools" Classes="lineTools" Spacing="4">
+                <WrapPanel x:Name="LineActions" ItemSpacing="2" LineSpacing="2" IsEnabled="False"
+                           AutomationProperties.Name="{DynamicResource UiVideoLineTools}">
+                    <Button x:Name="PlayOriginal" Classes="toolIcon small" Click="OnPlayOriginal" IsEnabled="False"
+                            AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
+                        <PathIcon Data="{StaticResource IconRefresh}" />
+                    </Button>
+                    <Button x:Name="LoopLine" Classes="toolIcon small" Click="OnLoopLine"
+                            AutomationProperties.Name="{DynamicResource UiVideoLoopLine}">
+                        <PathIcon Data="{StaticResource IconLoopLine}" />
+                    </Button>
+                    <Button x:Name="FollowLine" Classes="toolIcon small" Click="OnFollowLine"
+                            AutomationProperties.Name="{DynamicResource UiVideoFollowLine}">
+                        <PathIcon Data="{StaticResource IconShadowing}" />
+                    </Button>
+                    <Rectangle Classes="toolSeparator" />
+                    <Button x:Name="RecordButton" Classes="toolIcon small" Click="OnRecord" IsEnabled="False"
+                            AutomationProperties.HelpText="{DynamicResource UiRecordingPrivacy}">
+                        <PathIcon x:Name="RecordIcon" Data="{StaticResource IconMicrophone}" />
+                    </Button>
+                    <TextBlock x:Name="RecordTime" Classes="recordTime" IsVisible="False" />
+                    <Button x:Name="CompareRecording" Classes="toolIcon small" Click="OnCompareRecording" IsEnabled="False"
+                            ToolTip.Tip="{DynamicResource UiVideoCompare}" AutomationProperties.Name="{DynamicResource UiVideoCompare}">
+                        <PathIcon Data="{StaticResource IconCompare}" />
+                    </Button>
+                    <Button x:Name="PlayRecording" Classes="toolIcon small" Click="OnPlayRecording" IsEnabled="False"
+                            ToolTip.Tip="{DynamicResource UiRecordingPlay}" AutomationProperties.Name="{DynamicResource UiRecordingPlay}">
+                        <PathIcon Data="{StaticResource IconHeadphones}" />
+                    </Button>
+                    <Button x:Name="DeleteRecording" Classes="toolIcon small" Click="OnDeleteRecording" IsVisible="False"
+                            ToolTip.Tip="{DynamicResource UiRecordingDelete}" AutomationProperties.Name="{DynamicResource UiRecordingDelete}">
+                        <PathIcon Data="{StaticResource IconTrash}" />
+                    </Button>
+                    <Rectangle Classes="toolSeparator" />
+                    <Button x:Name="MarkDifficult" Classes="small ghost textIcon" Click="OnMarkDifficult">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconFlag}" />
+                            <TextBlock x:Name="MarkDifficultLabel" Text="{DynamicResource UiVideoFlagShort}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CreateCard" Classes="small ghost textIcon" Click="OnCreateCurrentCard"
+                            AutomationProperties.Name="{DynamicResource UiVideoQuickCard}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconCardPlus}" />
+                            <TextBlock Text="{DynamicResource UiVideoQuickCard}" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="CardActions" Orientation="Horizontal" Spacing="2" IsVisible="False">
+                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="6,0" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconConfirm}" Width="14" Height="14" Foreground="{DynamicResource OkBrush}" />
+                            <TextBlock x:Name="CardStatus" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                        <Button Classes="small ghost" Content="{DynamicResource UiVideoEditCard}" Click="OnEditQuickCard" />
+                        <Button x:Name="UndoQuickCard" Classes="small ghost" Content="{DynamicResource UiUndo}" Click="OnUndoQuickCard" />
+                    </StackPanel>
+                    <Button x:Name="ExplainLine" Classes="small ghost textIcon" Click="OnExplainLine"
+                            ToolTip.Tip="{DynamicResource UiVideoExplainLineTip}" AutomationProperties.Name="{DynamicResource UiVideoExplainLine}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconGenerate}" />
+                            <TextBlock Text="{DynamicResource UiVideoExplain}" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+                <StackPanel x:Name="RecordingProblem" Spacing="6" IsVisible="False">
+                    <TextBlock x:Name="RecordingError" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource DangerBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="MicrophoneSettings" Classes="small" Click="OnMicrophoneSettings" HorizontalAlignment="Left"
+                            Content="{DynamicResource UiMicrophoneSettings}" />
+                </StackPanel>
+            </StackPanel>
+        </Decorator>
     </Grid>
 </Window>
