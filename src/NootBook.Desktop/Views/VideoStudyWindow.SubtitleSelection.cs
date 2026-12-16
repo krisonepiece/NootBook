@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -27,7 +29,7 @@ internal partial class VideoStudyWindow
     {
         if (e.Property != SelectableTextBlock.SelectionStartProperty && e.Property != SelectableTextBlock.SelectionEndProperty ||
             sender is not SubtitleTextBlock { DataContext: VideoDialogue line, IsFocused: true, IsSelectingWithPointer: false } text ||
-            !ShowOriginal || IsRecordingLine || pickingSubtitleLoop)
+            IsRecordingLine || pickingSubtitleLoop)
             return;
 
         ApplyOriginalSelection(text, line);
@@ -62,15 +64,13 @@ internal partial class VideoStudyWindow
         }
         selectionPanel ??= CreateSubtitleSelectionPanel();
         selectionPanel.Reset();
-        selectionPanel.Quote.Text = quote;
-        selectionPanel.IsVisible = true;
+        selectionPanel.ShowQuote(quote, wholeLine: string.Equals(quote, line.Original.Trim(), StringComparison.Ordinal));
         UpdateSubtitleSelectionTools();
-        PositionSelectionPanel();
     }
 
     private void OnOriginalSelectionCompleted(object? sender, EventArgs e)
     {
-        if (sender is not SubtitleTextBlock { DataContext: VideoDialogue line } text || closing || !ShowOriginal || IsRecordingLine)
+        if (sender is not SubtitleTextBlock { DataContext: VideoDialogue line } text || closing || IsRecordingLine)
             return;
 
         if (pickingSubtitleLoop || string.IsNullOrWhiteSpace(text.SelectedText))
@@ -93,7 +93,7 @@ internal partial class VideoStudyWindow
         ResetSubtitleExplanation();
         if (selectionPanel is { IsVisible: true } panel)
         {
-            panel.IsVisible = false;
+            panel.Hide();
             panel.Reset();
         }
         if (text is not null)
@@ -125,28 +125,9 @@ internal partial class VideoStudyWindow
 
     private void OnSubtitleViewportScrolled(object? sender, ScrollChangedEventArgs e)
     {
-        if (e.OffsetDelta != default)
+        // The explanation sits above the list, so scrolling only drops a selection that has not been explained yet.
+        if (e.OffsetDelta != default && selectionPanel is not { Explanation: not null } && explanationOperation is null)
             ClearSubtitleSelection();
-    }
-
-    private void OnSubtitleSelectionLayerSizeChanged(object? sender, SizeChangedEventArgs e) => PositionSelectionPanel();
-
-    private void PositionSelectionPanel()
-    {
-        if (selectionPanel is not { IsVisible: true } panel || selectedSubtitle is not { } text ||
-            text.TranslatePoint(default, SubtitleSelectionLayer) is not { } anchor)
-            return;
-        const double gap = 6;
-        var viewport = SubtitleSelectionLayer.Bounds.Size;
-        if (viewport.Width <= gap * 2 || viewport.Height <= gap * 2)
-            return;
-        // Docked at the top of the subtitle pane, or at the bottom when the selected line is near the top.
-        panel.Width = viewport.Width - gap * 2;
-        panel.MaxHeight = Math.Max(160, viewport.Height * 0.55);
-        panel.Measure(new Size(panel.Width, panel.MaxHeight));
-        var atBottom = anchor.Y < panel.DesiredSize.Height + gap * 2;
-        Canvas.SetLeft(panel, gap);
-        Canvas.SetTop(panel, atBottom ? Math.Max(gap, viewport.Height - panel.DesiredSize.Height - gap) : gap);
     }
 
     private void UpdateSubtitleSelectionTools()
@@ -154,7 +135,8 @@ internal partial class VideoStudyWindow
         if (selectionPanel is not { } panel)
             return;
         panel.IsEnabled = !IsRecordingLine && !videoActionInProgress && !pickingSubtitleLoop;
-        panel.CreateCard.IsVisible = editor is not null;
+        if (editor is null)
+            panel.CreateCard.IsVisible = false;
         panel.CreateCard.IsEnabled = selectedSubtitleLine is not null && !savingCard;
         panel.UndoSelectionCard.IsEnabled = panel.EditCard.IsEnabled = panel.CreateCard.IsEnabled;
         panel.Explain.IsEnabled = panel.ExplainAgain.IsEnabled = explanationOperation is null;
@@ -171,7 +153,7 @@ internal partial class VideoStudyWindow
             return true;
         }
         if (e is not { Key: Key.L, KeyModifiers: KeyModifiers.Control } || e.Source is TextBox or NumericUpDown or ComboBox ||
-            !ShowsSelectionPanel || !ShowOriginal || IsRecordingLine || pickingSubtitleLoop || videoActionInProgress)
+            !ShowsSelectionPanel || IsRecordingLine || pickingSubtitleLoop || videoActionInProgress)
             return false;
 
         e.Handled = true;
@@ -184,13 +166,8 @@ internal partial class VideoStudyWindow
 
     private SubtitleSelectionPanel CreateSubtitleSelectionPanel()
     {
-        var panel = new SubtitleSelectionPanel { IsVisible = false };
-        SubtitleSelectionLayer.Children.Add(panel);
-        panel.SizeChanged += (_, _) => Dispatcher.UIThread.Post(PositionSelectionPanel, DispatcherPriority.Loaded);
-        panel.Dismiss.Classes.Add("actionIcon");
-        panel.Dismiss.Content = new PathIcon { Data = (Geometry?)this.FindResource("IconClearRange"), Width = 14, Height = 14 };
-        AutomationProperties.SetName(panel.Dismiss, UiStrings.Get("UiClose"));
-        ToolTip.SetTip(panel.Dismiss, UiStrings.Get("UiClose"));
+        var panel = new SubtitleSelectionPanel((Geometry?)this.FindResource("IconGenerate"), (Geometry?)this.FindResource("IconClose"));
+        ExplainHost.Child = panel;
         ToolTip.SetTip(panel.CreateCard, ShortcutLabel("UiVideoQuickSelection", "Ctrl+K"));
         panel.CreateCard.Click += async (_, _) => await CreateCurrentCardAsync(useSelection: true);
         panel.UndoSelectionCard.Click += async (_, _) =>
@@ -226,7 +203,7 @@ internal partial class VideoStudyWindow
             selectedSubtitleLine is not { } line || CardQuote is not { } quote)
             return;
 
-        var index = Array.IndexOf(timeline, line);
+        var index = Array.FindIndex(timeline, item => item.Dialogue.Id == line.Dialogue.Id);
         var request = new SubtitleExplanationRequest(notebook.Snapshot.SourceLanguage, notebook.Snapshot.TargetLanguage, quote, line.Original,
             index > 0 ? timeline[index - 1].Original : null, index >= 0 && index + 1 < timeline.Length ? timeline[index + 1].Original : null);
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -292,7 +269,7 @@ internal partial class VideoStudyWindow
                 panel.ShowCardSaved();
         }
         else
-            Status.Text = notebook.Message;
+            ShowWindowToast(notebook.Message);
     });
 
     private async void OnExplainLine(object? sender, RoutedEventArgs e) => await ExplainCurrentLineAsync();
@@ -300,7 +277,7 @@ internal partial class VideoStudyWindow
     /// <summary>Selects the whole current line and explains it.</summary>
     private async Task ExplainCurrentLineAsync()
     {
-        if (!ShowOriginal || IsRecordingLine || pickingSubtitleLoop || videoActionInProgress ||
+        if (IsRecordingLine || pickingSubtitleLoop || videoActionInProgress ||
             Transcript.SelectedItem is not VideoDialogue line ||
             Transcript.ContainerFromItem(line)?.GetVisualDescendants().OfType<SubtitleTextBlock>().FirstOrDefault() is not { } original)
             return;
@@ -315,17 +292,9 @@ internal partial class VideoStudyWindow
         if (editor?.Analysis is not { } analysis)
             return;
         var settings = analysis.CreateSettings();
-        var close = new Button { Content = UiStrings.Get("UiClose"), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
-        DockPanel.SetDock(close, Dock.Bottom);
-        var dialog = new Window
-        {
-            Title = UiStrings.Get("UiAiSettings"), Width = 660, Height = 670, MinWidth = 410, MinHeight = 420,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new DockPanel
-            {
-                Margin = new Thickness(16), Children = { close, new AiSettingsView { DataContext = settings } },
-            },
-        };
+        var close = DialogShell.Primary(UiStrings.Get("UiClose"));
+        close.IsCancel = true;
+        var dialog = DialogShell.Create(UiStrings.Get("UiAiSettings"), new AiSettingsView { DataContext = settings }, [close], wide: true);
         close.Click += (_, _) => dialog.Close();
         dialog.Opened += async (_, _) => await settings.LoadAsync();
         dialog.Closed += (_, _) =>
@@ -338,8 +307,8 @@ internal partial class VideoStudyWindow
     }
 
     /// <summary>
-    /// The selection panel: actions for the selected wording and, once requested, its explanation.
-    /// It sits at the top of the subtitle pane so it never covers the line being studied.
+    /// The AI explanation panel: slides in above the subtitle list with the selected wording (or the whole line), then a
+    /// loading state, then 意思／用法／句型／新例句／整句 and 「存成學習卡」.
     /// </summary>
     private sealed class SubtitleSelectionPanel : Border
     {
@@ -348,7 +317,7 @@ internal partial class VideoStudyWindow
         internal Button Explain { get; } = Button("UiVideoExplain");
         internal Button ExplainAgain { get; } = Button("UiVideoExplainAgain");
         internal Button CreateCard { get; } = Button("UiVideoQuickSelection");
-        internal Button Dismiss { get; } = Button("UiClose");
+        internal Button Dismiss { get; } = new() { Classes = { "toolIcon", "small" } };
         internal Button EditCard { get; } = Button("UiVideoEditCard");
         internal Button UndoSelectionCard { get; } = Button("UiUndo");
         internal Button AiSettings { get; } = Button("UiAiSettings");
@@ -356,48 +325,66 @@ internal partial class VideoStudyWindow
         internal Button SaveExplanation { get; } = Button("UiVideoExplainSave");
         internal TextBlock Quote { get; } = new()
         {
-            FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
-            MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
+            MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        internal TextBlock CardFeedback { get; } = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        internal TextBlock RequestStatus { get; } = new() { TextWrapping = TextWrapping.Wrap };
+        internal TextBlock CardFeedback { get; } = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+        internal TextBlock RequestStatus { get; } = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
         internal SubtitleExplanation? Explanation { get; private set; }
-        private readonly StackPanel fields = new() { Spacing = 8 };
+        private readonly TextBlock title = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Grid fields = new() { ColumnDefinitions = new ColumnDefinitions("64,*"), ColumnSpacing = 12, RowSpacing = 6 };
+        private readonly TextBlock note = new() { Classes = { "caption" }, TextWrapping = TextWrapping.Wrap };
         private readonly ScrollViewer details;
+        private bool wholeLine;
 
-        internal SubtitleSelectionPanel()
+        internal SubtitleSelectionPanel(Geometry? sparkle, Geometry? close)
         {
-            Classes.Add("studySection");
-            Padding = new Thickness(12);
-            BoxShadow = BoxShadows.Parse("0 4 14 #45000000");
+            IsVisible = false;
+            BorderThickness = new Thickness(0, 0, 0, 1);
+            this.Bind(BackgroundProperty, this.GetResourceObservable("Surface2Brush"));
+            this.Bind(BorderBrushProperty, this.GetResourceObservable("LineBrush"));
+            AutomationProperties.SetName(this, UiStrings.Get("UiVideoExplainPanel"));
+            Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220) }];
+            RenderTransform = new TranslateTransform();
+            ((TranslateTransform)RenderTransform).Transitions =
+                [new DoubleTransition { Property = TranslateTransform.YProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }];
+
             Explain.Classes.Add("accent");
             SaveExplanation.Classes.Add("accent");
+            foreach (var button in new[] { ExplainAgain, CreateCard, EditCard, UndoSelectionCard, AiSettings, CancelRequest })
+                button.Classes.Add("ghost");
+            foreach (var button in new[] { Explain, ExplainAgain, CreateCard, EditCard, UndoSelectionCard, AiSettings, CancelRequest, SaveExplanation })
+                button.Classes.Add("small");
+            Dismiss.Content = new PathIcon { Data = close };
+            AutomationProperties.SetName(Dismiss, UiStrings.Get("UiVideoExplainClose"));
+            ToolTip.SetTip(Dismiss, UiStrings.Get("UiVideoExplainClose"));
+            note.Text = UiStrings.Get("UiVideoExplainPrivacy");
+            var icon = new PathIcon { Data = sparkle, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center };
+            icon.Bind(PathIcon.ForegroundProperty, icon.GetResourceObservable("AccentTextBrush"));
             var header = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6,
-                Children = { Quote, Dismiss },
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8, Margin = new Thickness(16, 8, 8, 0),
+                Children = { icon, title, Dismiss },
             };
-            Grid.SetColumn(Dismiss, 1);
-            var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Children = { Explain, CreateCard } };
+            Grid.SetColumn(title, 1);
+            Grid.SetColumn(Dismiss, 2);
+            var actions = new WrapPanel
+            {
+                ItemSpacing = 6, LineSpacing = 6,
+                Children = { Explain, SaveExplanation, CreateCard, ExplainAgain, AiSettings, CancelRequest, CardFeedback, EditCard, UndoSelectionCard },
+            };
             details = new ScrollViewer
             {
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = new StackPanel { Spacing = 8, Children = { RequestStatus, fields } },
+                Content = new StackPanel
+                {
+                    Spacing = 12, Margin = new Thickness(16, 6, 16, 16),
+                    Children = { Quote, RequestStatus, fields, actions, note },
+                },
             };
-            var footer = new WrapPanel
-            {
-                ItemSpacing = 6, LineSpacing = 4,
-                Children = { AiSettings, CancelRequest, SaveExplanation, ExplainAgain, CardFeedback, EditCard, UndoSelectionCard },
-            };
-            Grid.SetRow(actions, 1);
-            Grid.SetRow(details, 2);
-            Grid.SetRow(footer, 3);
-            Child = new Grid
-            {
-                RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"), RowSpacing = 8,
-                Children = { header, actions, details, footer },
-            };
+            Grid.SetRow(details, 1);
+            Child = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { header, details } };
             foreach (var message in new[] { CardFeedback, RequestStatus })
             {
                 AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
@@ -410,15 +397,43 @@ internal partial class VideoStudyWindow
             Reset();
         }
 
+        internal void ShowQuote(string quote, bool wholeLine)
+        {
+            Quote.Text = quote;
+            this.wholeLine = wholeLine;
+            CreateCard.IsVisible = !wholeLine && !EditCard.IsVisible;
+            title.Text = UiStrings.Get(wholeLine ? "UiVideoExplainLine" : "UiVideoExplainWords");
+            if (IsVisible)
+                return;
+            // Slide in from above: start transparent and nudged up, then let the transitions settle it.
+            Opacity = 0;
+            ((TranslateTransform)RenderTransform!).Y = -8;
+            IsVisible = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                Opacity = 1;
+                ((TranslateTransform)RenderTransform!).Y = 0;
+            }, DispatcherPriority.Render);
+        }
+
+        internal void Hide() => IsVisible = false;
+
         internal void Reset()
         {
             Explanation = null;
             fields.Children.Clear();
+            fields.RowDefinitions.Clear();
+            fields.IsVisible = false;
             CardFeedback.Text = RequestStatus.Text = null;
             CardFeedback.IsVisible = RequestStatus.IsVisible = false;
-            Explain.IsVisible = CreateCard.IsVisible = true;
+            Explain.IsVisible = true;
+            // A whole-line selection is the line itself; its card button sits in the line tools.
+            CreateCard.IsVisible = !wholeLine;
+            Explain.Content = UiStrings.Get("UiVideoExplain");
+            SetPrimary(AiSettings, false);
             AiSettings.IsVisible = CancelRequest.IsVisible = SaveExplanation.IsVisible = ExplainAgain.IsVisible = false;
             EditCard.IsVisible = UndoSelectionCard.IsVisible = false;
+            details.MaxHeight = double.PositiveInfinity;
         }
 
         internal void ShowIdle()
@@ -426,21 +441,25 @@ internal partial class VideoStudyWindow
             RequestStatus.Text = null;
             CancelRequest.IsVisible = false;
             Explain.IsVisible = Explanation is null;
+            CreateCard.IsVisible = Explanation is null && !EditCard.IsVisible && !wholeLine;
         }
 
         internal void ShowWorking()
         {
             Reset();
-            Explain.IsVisible = false;
+            Explain.IsVisible = CreateCard.IsVisible = false;
             CancelRequest.IsVisible = true;
-            RequestStatus.Text = UiStrings.Get("UiVideoExplainWorking");
+            RequestStatus.Text = string.Format(UiStrings.Get("UiVideoExplainWorkingQuote"), Quote.Text);
         }
 
         internal void ShowNeedsAi()
         {
             ShowIdle();
             RequestStatus.Text = UiStrings.Get("UiVideoExplainNoModel");
+            // Without a model, AI 設定 is the only way forward.
+            Explain.IsVisible = false;
             AiSettings.IsVisible = true;
+            SetPrimary(AiSettings, true);
         }
 
         internal void ShowFailure(string message)
@@ -448,24 +467,30 @@ internal partial class VideoStudyWindow
             ShowIdle();
             RequestStatus.Text = message;
             Explain.Content = UiStrings.Get("UiVideoExplainRetry");
+            AiSettings.IsVisible = true;
         }
 
         internal void ShowExplanation(SubtitleExplanation explanation, bool wholeSentence)
         {
             ShowIdle();
             Explanation = explanation;
-            Explain.IsVisible = false;
+            Explain.IsVisible = CreateCard.IsVisible = false;
             SaveExplanation.IsVisible = ExplainAgain.IsVisible = true;
             fields.Children.Clear();
-            Add("UiMeaning", explanation.Meaning);
+            fields.RowDefinitions.Clear();
             Add("UiHeadword", explanation.DictionaryForm);
             Add("UiPartOfSpeech", explanation.PartOfSpeech);
+            Add("UiMeaning", explanation.Meaning);
             Add("UiUsage", explanation.Usage);
             Add("UiPattern", explanation.Pattern);
-            Add("UiExample", explanation.Example);
+            Add("UiVideoExplainNewExample", explanation.Example);
             if (!wholeSentence)
                 Add("UiVideoExplainSentence", explanation.SentenceMeaning);
+            fields.IsVisible = fields.Children.Count > 0;
             details.Offset = default;
+            // Keep enough of the list visible under a long explanation.
+            details.MaxHeight = Parent is Control host && host.Parent is Control pane && pane.Bounds.Height > 0
+                ? Math.Max(180, pane.Bounds.Height * 0.46) : double.PositiveInfinity;
         }
 
         internal void ShowCardSaved()
@@ -479,7 +504,7 @@ internal partial class VideoStudyWindow
         {
             CardFeedback.Text = null;
             EditCard.IsVisible = UndoSelectionCard.IsVisible = false;
-            CreateCard.IsVisible = true;
+            CreateCard.IsVisible = Explanation is null && !wholeLine;
             SaveExplanation.IsVisible = Explanation is not null;
         }
 
@@ -487,15 +512,24 @@ internal partial class VideoStudyWindow
         {
             if (string.IsNullOrWhiteSpace(value))
                 return;
-            fields.Children.Add(new StackPanel
-            {
-                Spacing = 2,
-                Children =
-                {
-                    new TextBlock { Text = UiStrings.Get(labelKey), Classes = { "sectionLabel" } },
-                    new SelectableTextBlock { Text = value, TextWrapping = TextWrapping.Wrap },
-                },
-            });
+            var row = fields.RowDefinitions.Count;
+            fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var label = new TextBlock { Text = UiStrings.Get(labelKey), FontSize = 13, TextWrapping = TextWrapping.Wrap };
+            label.Bind(TextBlock.ForegroundProperty, label.GetResourceObservable("SecondaryTextBrush"));
+            var text = new SelectableTextBlock { Text = value, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            if (labelKey == "UiPattern")
+                text.Classes.Add("mono");
+            Grid.SetRow(label, row);
+            Grid.SetRow(text, row);
+            Grid.SetColumn(text, 1);
+            fields.Children.Add(label);
+            fields.Children.Add(text);
+        }
+
+        private static void SetPrimary(Button button, bool primary)
+        {
+            button.Classes.Set("accent", primary);
+            button.Classes.Set("ghost", !primary);
         }
 
         private static Button Button(string label) => new() { Content = UiStrings.Get(label) };

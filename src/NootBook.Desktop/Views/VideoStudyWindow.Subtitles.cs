@@ -24,6 +24,7 @@ internal partial class VideoStudyWindow
         ManagePlayerSubtitles.IsEnabled = !collectingSubtitles && !videoActionInProgress && !IsRecordingLine;
         SetToolLabel(ManagePlayerSubtitles, UiStrings.Get(editor?.HasTranslation == true
             ? "UiNotebookManageSubtitles" : "UiNotebookAddTranslation"));
+        UpdateChooseVideoButton();
     }
 
     private async void OnManagePlayerSubtitles(object? sender, RoutedEventArgs e)
@@ -107,7 +108,7 @@ internal partial class VideoStudyWindow
             if (videoActionInProgress || !CanImportPlayerSubtitles || editor.Snapshot.Revision != notebook.Revision ||
                 editor.Snapshot.NotebookId != notebook.NotebookId || CurrentSubtitleVideo != video)
             {
-                Status.Text = UiStrings.Get("UiSubtitleImportStale");
+                ShowWindowToast(UiStrings.Get("UiSubtitleImportStale"));
                 return;
             }
             await RunVideoActionAsync(async importToken =>
@@ -126,7 +127,8 @@ internal partial class VideoStudyWindow
                     timeline = editor.Snapshot.Dialogues.OrderBy(dialogue => dialogue.Start)
                         .Select(dialogue => new VideoDialogue(dialogue)).ToArray();
                     RefreshTranscript();
-                    Status.Text = UiStrings.Get("UiSubtitleImportReady");
+                    Status.Text = null;
+                    ShowWindowToast(UiStrings.Get("UiSubtitleImportReady"));
                 }
                 else
                 {

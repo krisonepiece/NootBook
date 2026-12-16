@@ -29,7 +29,7 @@ internal partial class VideoStudyWindow
 
     private async void OnVideoVolumeChanged(object? sender, RoutedEventArgs e)
     {
-        if (VideoVolume is null || VideoMute is null || VideoVolumeIcon is null)
+        if (VideoVolume is null || VideoMute is null || VideoVolumeIcon is null || VideoMuteIcon is null || VideoVolumeButton is null)
             return;
 
         if (VideoVolume.Value > 0)
@@ -43,9 +43,13 @@ internal partial class VideoStudyWindow
     {
         var silent = videoMuted || VideoVolume.Value == 0;
         var label = UiStrings.Get(silent ? "UiVideoUnmute" : "UiVideoMute");
-        VideoVolumeIcon.Data = (Geometry?)this.FindResource(silent ? "IconVideoSpeakerMuted" : "IconVideoSpeaker");
+        var icon = (Geometry?)this.FindResource(silent ? "IconVideoSpeakerMuted" : "IconVideoSpeaker");
+        VideoVolumeIcon.Data = VideoMuteIcon.Data = icon;
         AutomationProperties.SetName(VideoMute, label);
         ToolTip.SetTip(VideoMute, label);
+        var volume = $"{UiStrings.Get("UiVideoVolume")} {VideoVolume.Value:0}" + (silent ? $" · {UiStrings.Get("UiVideoMuted")}" : "");
+        ToolTip.SetTip(VideoVolumeButton, volume);
+        AutomationProperties.SetName(VideoVolumeButton, volume);
     }
 
     private async Task UpdateVideoAudioAsync()
