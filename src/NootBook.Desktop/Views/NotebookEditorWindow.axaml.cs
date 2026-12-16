@@ -1,5 +1,4 @@
 using NootBook.Application.Media;
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -59,8 +58,10 @@ internal sealed partial class NotebookEditorWindow : Window
         if (!BasicTab.IsVisible)
         {
             EditorTabs.Classes.Add("singleTab");
-            Title = Heading.Text = UiStrings.Get("UiMaterialFiles");
+            Heading.Text = UiStrings.Get("UiMaterialFiles");
         }
+        // The native caption stays empty (the 20px heading is the visible title); keep the name for assistive tech.
+        AutomationProperties.SetName(this, Heading.Text);
         NotebookTitle.Text = original.Title;
         var kinds = Enum.GetValues<MediaKind>().Select(kind => new KindChoice(kind, NotebookKindLabel.For(kind))).ToArray();
         Kind.ItemsSource = kinds;
@@ -178,8 +179,9 @@ internal sealed partial class NotebookEditorWindow : Window
 
     private void UpdateTitleLabel(MediaKind kind)
     {
-        NotebookTitleLabel.Text = NotebookMediaDetailsFields.TitleLabel(kind);
-        AutomationProperties.SetName(NotebookTitle, NotebookTitleLabel.Text);
+        var label = NotebookMediaDetailsFields.TitleLabel(kind);
+        NotebookMediaDetailsFields.SetRequiredLabel(NotebookTitleLabel, label);
+        AutomationProperties.SetName(NotebookTitle, NotebookMediaDetailsFields.WithoutRequiredMark(label));
     }
 
     private Metadata ReadMetadata(NotebookMediaDetails? details) => new(NotebookTitle.Text?.Trim() ?? "", (Kind.SelectedItem as KindChoice)?.Value ?? original.Kind,
@@ -653,25 +655,12 @@ internal sealed partial class NotebookEditorWindow : Window
 
     private Task<bool> ConfirmDiscardAsync()
     {
-        var keep = new Button { Content = UiStrings.Get("UiNotebookContinueEditing"), IsCancel = true };
-        var discard = new Button { Content = UiStrings.Get("UiNotebookDiscardChanges") };
-        var confirmation = new Window
-        {
-            Title = UiStrings.Get("UiNotebookUnsavedTitle"),
-            Width = 440,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            SizeToContent = SizeToContent.Height,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(20),
-                Spacing = 12,
-                Children =
-                {
-                    new TextBlock { Text = UiStrings.Get("UiNotebookUnsavedMessage"), TextWrapping = TextWrapping.Wrap },
-                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { keep, discard } },
-                },
-            },
-        };
+        var discard = DialogShell.Danger(UiStrings.Get("UiNotebookDiscardChanges"));
+        discard.IsDefault = false;
+        var keep = DialogShell.Primary(UiStrings.Get("UiNotebookContinueEditing"));
+        keep.IsCancel = true;
+        var confirmation = DialogShell.Create(UiStrings.Get("UiNotebookUnsavedTitle"),
+            new TextBlock { Text = UiStrings.Get("UiNotebookUnsavedMessage"), TextWrapping = TextWrapping.Wrap }, [discard, keep]);
         keep.Click += (_, _) => confirmation.Close(false);
         discard.Click += (_, _) => confirmation.Close(true);
         confirmation.Opened += (_, _) => keep.Focus();

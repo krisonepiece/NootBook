@@ -2,45 +2,56 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="NootBook.Desktop.Views.NotebookMediaDetailsFields"
              IsVisible="False">
-    <StackPanel Spacing="12">
-        <Border Height="1" Background="{DynamicResource OutlineBrush}" />
-        <TextBlock x:Name="SectionHeading" FontWeight="SemiBold" TextWrapping="Wrap" />
-        <StackPanel x:Name="GroupFields" Spacing="12" IsVisible="False">
-            <StackPanel Spacing="6">
-                <TextBlock x:Name="GroupLabel" TextWrapping="Wrap" />
+    <UserControl.Styles>
+        <!-- Fields per design §6: 13px bold label above, errors in danger below. -->
+        <Style Selector="StackPanel.field">
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="StackPanel.field > TextBlock.fieldLabel">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.fieldError">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+            <Setter Property="IsVisible" Value="False" />
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="16">
+        <TextBlock x:Name="SectionHeading" Classes="subHeading" />
+        <StackPanel x:Name="GroupFields" Spacing="16" IsVisible="False">
+            <StackPanel Classes="field">
+                <TextBlock x:Name="GroupLabel" Classes="fieldLabel" />
                 <ComboBox x:Name="Group" HorizontalAlignment="Stretch" />
-                <StackPanel x:Name="GroupNameFields" IsVisible="False" Spacing="6">
-                    <TextBlock x:Name="GroupNameLabel" TextWrapping="Wrap" />
+                <StackPanel x:Name="GroupNameFields" Classes="field" IsVisible="False" Margin="0,10,0,0">
+                    <TextBlock x:Name="GroupNameLabel" Classes="fieldLabel" />
                     <TextBox x:Name="GroupName" />
-                    <TextBlock x:Name="GroupError" IsVisible="False" TextWrapping="Wrap"
-                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="GroupError" Classes="fieldError" />
                 </StackPanel>
             </StackPanel>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
-                <StackPanel Spacing="6">
-                    <TextBlock x:Name="SectionLabel" TextWrapping="Wrap" />
+            <Grid x:Name="NumberFields" ColumnDefinitions="*,*" ColumnSpacing="16">
+                <StackPanel Classes="field">
+                    <TextBlock x:Name="SectionLabel" Classes="fieldLabel" />
                     <TextBox x:Name="SectionNumber" />
-                    <TextBlock x:Name="SectionError" IsVisible="False" TextWrapping="Wrap"
-                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="SectionError" Classes="fieldError" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="6">
-                    <TextBlock x:Name="ItemLabel" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Classes="field">
+                    <TextBlock x:Name="ItemLabel" Classes="fieldLabel" />
                     <TextBox x:Name="ItemNumber" />
-                    <TextBlock x:Name="ItemError" IsVisible="False" TextWrapping="Wrap"
-                               Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="ItemError" Classes="fieldError" />
                 </StackPanel>
             </Grid>
-            <StackPanel x:Name="SectionTitleFields" Spacing="6" IsVisible="False">
-                <TextBlock Text="{DynamicResource UiNotebookEditorChapterName}" TextWrapping="Wrap" />
+            <StackPanel x:Name="SectionTitleFields" Classes="field" IsVisible="False">
+                <TextBlock Text="{DynamicResource UiNotebookEditorChapterName}" Classes="fieldLabel" />
                 <TextBox x:Name="SectionTitle" AutomationProperties.Name="{DynamicResource UiNotebookEditorChapterName}" />
             </StackPanel>
         </StackPanel>
-        <StackPanel x:Name="YearFields" Spacing="6" IsVisible="False">
-            <TextBlock Text="{DynamicResource UiNotebookEditorReleaseYear}" TextWrapping="Wrap" />
+        <StackPanel x:Name="YearFields" Classes="field" IsVisible="False">
+            <TextBlock Text="{DynamicResource UiNotebookEditorReleaseYear}" Classes="fieldLabel" />
             <TextBox x:Name="ReleaseYear" Width="150" HorizontalAlignment="Left"
                      AutomationProperties.Name="{DynamicResource UiNotebookEditorReleaseYear}" />
-            <TextBlock x:Name="YearError" IsVisible="False" TextWrapping="Wrap"
-                       Foreground="{DynamicResource LibraryFolderBrush}" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="YearError" Classes="fieldError" />
         </StackPanel>
     </StackPanel>
 </UserControl>
