@@ -26,122 +26,245 @@
         </DataTemplate>
     </Window.DataTemplates>
 
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Padding="16,4" Background="{DynamicResource RailBrush}"
-                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0">
-            <Border.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                    <Binding Path="IsWorking" />
-                    <Binding Path="WindowStatus" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
-                </MultiBinding>
-            </Border.IsVisible>
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                <TextBlock Text="{Binding WindowStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                           ToolTip.Tip="{Binding WindowStatus}" AutomationProperties.LiveSetting="Polite" />
-                <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding IsWorking}" Width="100" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Command="{Binding WindowCancelCommand}" IsVisible="{Binding IsWorking}" Classes="actionIcon" ToolTip.Tip="{DynamicResource UiCancelWork}" AutomationProperties.Name="{DynamicResource UiCancelWork}">
-                    <PathIcon Data="{StaticResource IconStop}" Width="18" Height="18" />
-                </Button>
-            </Grid>
-        </Border>
+    <Window.Styles>
+        <!-- Sidebar 208px; at ≤1080px window width it becomes a 64px icon rail whose labels move into tooltips. -->
+        <Style Selector="Border.sidebar">
+            <Setter Property="Width" Value="208" />
+            <Setter Property="Padding" Value="8,12" />
+        </Style>
+        <Style Selector="Border.sidebar.compact">
+            <Setter Property="Width" Value="64" />
+            <Setter Property="Padding" Value="10,12" />
+        </Style>
+        <Style Selector="Border.sidebar Button.navigation">
+            <Setter Property="ToolTip.ServiceEnabled" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact Button.navigation">
+            <Setter Property="ToolTip.ServiceEnabled" Value="True" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.sidebar.compact TextBlock.navLabel, Border.sidebar.compact Border.navBadge, Border.sidebar.compact TextBlock.brandName">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact StackPanel.brand">
+            <Setter Property="Margin" Value="0,8,0,16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.navBadgeCompact">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact Border.navBadgeCompact">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.navLabel">
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <!-- ===== worker-shelf: shelf styles ===== -->
+        <Style Selector="Border.continueRow">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,12,16,12" />
+            <Setter Property="Margin" Value="0,0,0,32" />
+        </Style>
+        <!-- Clearable filter chip: 28px accent-soft capsule with a close mark. -->
+        <Style Selector="Button.filterChip">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="10,0,8,0" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.filterChip:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.filterChip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+        </Style>
+        <Style Selector="Panel.shelfBook Button.shelfPoster">
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+            <Setter Property="Transitions">
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" /></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.shelfBook:pointerover Button.shelfPoster">
+            <Setter Property="RenderTransform" Value="translateY(-2px)" />
+        </Style>
+        <!-- Cover ⋯: hidden until the book is hovered or holds keyboard focus; stays while its menu is open. -->
+        <Style Selector="Button.bookMore">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="#99000000" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.15" /></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.shelfBook:pointerover Button.bookMore, Panel.shelfBook:focus-within Button.bookMore, Button.bookMore.open">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.bookMore:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.bookMore:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#CC000000" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </Window.Styles>
 
-        <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource RailBrush}"
-                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,0,1"
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Padding="16,6" Background="{DynamicResource RailBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                 IsVisible="{Binding UpdateNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Text="{Binding UpdateNotice}" TextWrapping="Wrap" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite" />
-                <Button Grid.Column="1" Classes="accent" Content="{DynamicResource UiUpdateNoticeOpen}" Command="{Binding OpenUpdateCommand}" />
-                <Button Grid.Column="2" Content="{DynamicResource UiUpdateNoticeDismiss}" Command="{Binding DismissUpdateNoticeCommand}" />
+                <Button Grid.Column="1" Classes="accent small" Content="{DynamicResource UiUpdateNoticeOpen}" Command="{Binding OpenUpdateCommand}" />
+                <Button Grid.Column="2" Classes="secondary small" Content="{DynamicResource UiUpdateNoticeDismiss}" Command="{Binding DismissUpdateNoticeCommand}" />
             </Grid>
         </Border>
 
-        <SplitView x:Name="NavigationShell" DisplayMode="CompactInline" IsPaneOpen="True"
-                   CompactPaneLength="56" OpenPaneLength="196" PaneBackground="{DynamicResource RailBrush}">
-            <SplitView.Pane>
-            <Border x:Name="Sidebar" Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0" Padding="12,16">
-                <Grid x:Name="NavigationItems" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="4">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,0,12">
-                        <StackPanel x:Name="SidebarBrand" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Image Source="{StaticResource NootBookMark}" Width="28" Height="28" />
-                            <TextBlock Text="NootBook" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <Button x:Name="CollapseSidebar" Grid.Column="1" Classes="sidebarToggle" Click="OnToggleSidebar"
-                                ToolTip.Tip="{DynamicResource UiCollapseSidebar}" AutomationProperties.Name="{DynamicResource UiCollapseSidebar}">
-                            <PathIcon Data="{StaticResource IconSidebar}" Width="18" Height="18" />
-                        </Button>
-                    </Grid>
-                    <Button Grid.Row="1" Classes="navigation" ToolTip.Tip="{DynamicResource UiLibrary}" AutomationProperties.Name="{DynamicResource UiLibrary}" Classes.selected="{Binding IsLibraryPage}" Command="{Binding ShowLibraryCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconNotebook}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiLibrary}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="2" Classes="navigation" ToolTip.Tip="{DynamicResource UiMyPins}" AutomationProperties.Name="{DynamicResource UiMyPins}" Classes.selected="{Binding IsPinsPage}" Command="{Binding MyPinsCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconStarFilled}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiMyPins}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="3" Classes="navigation" ToolTip.Tip="{DynamicResource UiPractice}" AutomationProperties.Name="{DynamicResource UiPractice}" Classes.selected="{Binding IsPracticePage}" Command="{Binding PracticeCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconSpeech}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiPractice}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="4" Classes="navigation" ToolTip.Tip="{DynamicResource UiReview}" AutomationProperties.Name="{DynamicResource UiReview}" Classes.selected="{Binding IsReviewPage}" Command="{Binding ReviewCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconReview}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiReview}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="6" Classes="navigation" ToolTip.Tip="{DynamicResource UiSettings}" AutomationProperties.Name="{DynamicResource UiSettings}" Classes.selected="{Binding IsSettingsPage}" Command="{Binding SettingsCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconSettings}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiSettings}" />
-                        </Grid>
-                    </Button>
-                </Grid>
-            </Border>
-            </SplitView.Pane>
-            <Grid Margin="24,18">
-                <ContentControl Content="{Binding CurrentPage}" />
-                <DockPanel IsVisible="{Binding CurrentPage, Converter={x:Static ObjectConverters.IsNull}}">
-                    <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,14" IsVisible="{Binding HasNotebooks}">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+            <Border x:Name="Sidebar" Classes="sidebar" Background="{DynamicResource RailBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Classes="brand" Orientation="Horizontal" Spacing="8" Margin="12,8,12,16">
+                        <Image Source="{StaticResource NootBookMark}" Width="26" Height="26" />
+                        <TextBlock Classes="brandName" Text="NootBook" FontFamily="{DynamicResource DisplayFontFamily}"
+                                   FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button DockPanel.Dock="Bottom" Classes="navigation" Classes.selected="{Binding IsSettingsPage}" Command="{Binding SettingsCommand}"
+                            ToolTip.Tip="{DynamicResource UiSettings}" AutomationProperties.Name="{DynamicResource UiSettings}">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <Button Classes="toolIcon" Click="OnImportPackageClick" ToolTip.Tip="{DynamicResource UiImportBook}" AutomationProperties.Name="{DynamicResource UiImportBook}">
-                                    <PathIcon Data="{StaticResource IconImport}" />
-                                </Button>
-                                <Button Classes="toolIcon" Click="OnOpenFolderClick" ToolTip.Tip="{DynamicResource UiOpenFolder}" AutomationProperties.Name="{DynamicResource UiOpenFolder}">
-                                    <PathIcon Data="{StaticResource IconFolderOpen}" />
-                                </Button>
-                                <Button Classes="accent" Margin="4,0,0,0" Command="{Binding NewNotebookCommand}" ToolTip.Tip="{DynamicResource UiNewNotebook}" AutomationProperties.Name="{DynamicResource UiNewNotebook}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource UiNewNotebook}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                            <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconSettings}" />
+                            <TextBlock Classes="navLabel" Text="{DynamicResource UiSettings}" />
+                        </DockPanel>
+                    </Button>
+                    <StackPanel Spacing="2">
+                        <Button Classes="navigation" Classes.selected="{Binding IsLibraryPage}" Command="{Binding ShowLibraryCommand}"
+                                ToolTip.Tip="{DynamicResource UiLibrary}" AutomationProperties.Name="{DynamicResource UiLibrary}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconNotebook}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiLibrary}" />
+                            </DockPanel>
+                        </Button>
+                        <Button Classes="navigation" Classes.selected="{Binding IsPinsPage}" Command="{Binding MyPinsCommand}"
+                                ToolTip.Tip="{DynamicResource UiMyPins}" AutomationProperties.Name="{DynamicResource UiMyPins}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconStarFilled}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiMyPins}" />
+                            </DockPanel>
+                        </Button>
+                        <Button Classes="navigation" Classes.selected="{Binding IsPracticePage}" Command="{Binding PracticeCommand}"
+                                ToolTip.Tip="{DynamicResource UiPractice}" AutomationProperties.Name="{DynamicResource UiPractice}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconSpeech}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiPractice}" />
+                            </DockPanel>
+                        </Button>
+                        <Button Classes="navigation" Classes.selected="{Binding IsReviewPage}" Command="{Binding ReviewCommand}"
+                                ToolTip.Tip="{DynamicResource UiReview}" AutomationProperties.Name="{DynamicResource UiReview}"
+                                AutomationProperties.HelpText="{Binding ReviewDueDescription}">
+                            <DockPanel>
+                                <Panel DockPanel.Dock="Left">
+                                    <PathIcon Data="{StaticResource IconReview}" />
+                                    <Panel IsVisible="{Binding HasReviewDue}">
+                                        <Border Classes="badge navBadgeCompact" MinWidth="16" Height="16" Padding="4,0" CornerRadius="8"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,-14,0">
+                                            <TextBlock Text="{Binding ReviewDueLabel}" FontSize="10" />
+                                        </Border>
+                                    </Panel>
+                                </Panel>
+                                <Border DockPanel.Dock="Right" Classes="badge navBadge" IsVisible="{Binding HasReviewDue}">
+                                    <TextBlock Text="{Binding ReviewDueLabel}" />
+                                </Border>
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiReview}" />
+                            </DockPanel>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Column="1" Margin="32,24,32,0">
+                <ContentControl Content="{Binding CurrentPage}" />
+                <!-- Shelf (redesign.md 書架): header with the primary split button, filters with clearable chips,
+                     a compact 繼續學習 row, then the covers. -->
+                <DockPanel IsVisible="{Binding CurrentPage, Converter={x:Static ObjectConverters.IsNull}}">
+                    <StackPanel DockPanel.Dock="Top" Spacing="16" Margin="0,0,0,24">
+                        <DockPanel>
+                            <SplitButton x:Name="CreateNotebookSplit" DockPanel.Dock="Right" Classes="accent" Margin="16,0,0,0" VerticalAlignment="Center"
+                                         Command="{Binding NewNotebookCommand}" IsVisible="{Binding HasNotebooks}"
+                                         AutomationProperties.Name="{DynamicResource UiNewNotebook}"
+                                         AutomationProperties.HelpText="{DynamicResource UiShelfMoreWaysToAdd}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource UiNewNotebook}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <SplitButton.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Click="OnImportPackageClick" AutomationProperties.Name="{DynamicResource UiImportBook}"
+                                                  AutomationProperties.HelpText="{DynamicResource UiImportBookHint}">
+                                            <MenuItem.Icon><PathIcon Data="{StaticResource IconImport}" Width="18" Height="18" /></MenuItem.Icon>
+                                            <MenuItem.Header>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{DynamicResource UiImportBook}" />
+                                                    <TextBlock Classes="menuSubtitle" Text="{DynamicResource UiImportBookHint}" />
+                                                </StackPanel>
+                                            </MenuItem.Header>
+                                        </MenuItem>
+                                        <MenuItem Click="OnOpenFolderClick" AutomationProperties.Name="{DynamicResource UiOpenFolder}"
+                                                  AutomationProperties.HelpText="{DynamicResource UiOpenFolderHint}">
+                                            <MenuItem.Icon><PathIcon Data="{StaticResource IconFolderOpen}" Width="18" Height="18" /></MenuItem.Icon>
+                                            <MenuItem.Header>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{DynamicResource UiOpenFolder}" />
+                                                    <TextBlock Classes="menuSubtitle" Text="{DynamicResource UiOpenFolderHint}" />
+                                                </StackPanel>
+                                            </MenuItem.Header>
+                                        </MenuItem>
+                                        <MenuItem Click="OnBatchImportClick" AutomationProperties.Name="{DynamicResource UiSeriesBatchImport}"
+                                                  AutomationProperties.HelpText="{DynamicResource UiSeriesBatchMenuHint}">
+                                            <MenuItem.Icon><PathIcon Data="{StaticResource IconCopy}" Width="18" Height="18" /></MenuItem.Icon>
+                                            <MenuItem.Header>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{DynamicResource UiSeriesBatchImport}" />
+                                                    <TextBlock Classes="menuSubtitle" Text="{DynamicResource UiSeriesBatchMenuHint}" />
+                                                </StackPanel>
+                                            </MenuItem.Header>
+                                        </MenuItem>
+                                    </MenuFlyout>
+                                </SplitButton.Flyout>
+                            </SplitButton>
                             <TextBlock Classes="pageTitle" Text="{DynamicResource UiLibrary}" VerticalAlignment="Center" />
                         </DockPanel>
-                        <WrapPanel ItemSpacing="8" LineSpacing="8">
-                            <TextBox Width="240" Text="{Binding ShelfQuery, Mode=TwoWay}" PlaceholderText="{DynamicResource UiShelfSearch}"
-                                AutomationProperties.Name="{DynamicResource UiShelfSearch}" />
-                            <!-- Category and material type live together in one filter flyout. -->
-                            <Button Classes.accent="{Binding ShelfCategory, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                    ToolTip.Tip="{DynamicResource UiShelfFilter}" AutomationProperties.Name="{DynamicResource UiShelfFilter}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <PathIcon Data="{StaticResource IconFilter}" Width="13" Height="13" VerticalAlignment="Center" />
-                                    <TextBlock Text="{DynamicResource UiShelfFilter}" VerticalAlignment="Center"
-                                               IsVisible="{Binding ShelfCategory, Converter={x:Static ObjectConverters.IsNull}}" />
-                                    <TextBlock Text="{Binding ShelfCategory.Name}" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis"
-                                               IsVisible="{Binding ShelfCategory, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding HasNotebooks}">
+                            <TextBox Width="280" Text="{Binding ShelfQuery, Mode=TwoWay}" PlaceholderText="{DynamicResource UiShelfSearch}"
+                                     AutomationProperties.Name="{DynamicResource UiShelfSearch}">
+                                <TextBox.InnerLeftContent>
+                                    <PathIcon Data="{StaticResource IconSearch}" Width="16" Height="16" Margin="10,0,0,0"
+                                              Foreground="{DynamicResource TertiaryTextBrush}" />
+                                </TextBox.InnerLeftContent>
+                            </TextBox>
+                            <!-- Category and material type live together in one filter flyout; active filters show as chips. -->
+                            <Button ToolTip.Tip="{DynamicResource UiShelfFilter}" AutomationProperties.Name="{DynamicResource UiShelfFilter}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <PathIcon Data="{StaticResource IconFilter}" Width="16" Height="16" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource UiShelfFilter}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedLeft">
-                                        <StackPanel Spacing="8" Width="220">
-                                            <TextBlock Text="{DynamicResource UiNotebookCategory}" Classes="sectionLabel" />
+                                        <StackPanel Spacing="8" Width="240">
+                                            <TextBlock Text="{DynamicResource UiNotebookCategory}" Classes="fieldLabel" />
                                             <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding LibraryFolders}" SelectedItem="{Binding ShelfCategory, Mode=TwoWay}"
                                                 PlaceholderText="{DynamicResource UiShelfAll}" AutomationProperties.Name="{DynamicResource UiNotebookCategory}">
                                                 <ComboBox.ItemTemplate>
@@ -150,7 +273,7 @@
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
-                                            <TextBlock Text="{DynamicResource UiMaterialType}" Classes="sectionLabel" />
+                                            <TextBlock Text="{DynamicResource UiMaterialType}" Classes="fieldLabel" Margin="0,4,0,0" />
                                             <views:LocalizedComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedShelfKindIndex, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiMaterialType}">
                                                 <ComboBoxItem Content="{DynamicResource UiMediaAllKinds}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindMovie}" />
@@ -159,115 +282,123 @@
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindCourse}" />
                                                 <ComboBoxItem Content="{DynamicResource UiNotebookKindMixed}" />
                                             </views:LocalizedComboBox>
-                                            <Button Content="{DynamicResource UiShelfResetFilters}" Command="{Binding ResetShelfFiltersCommand}" HorizontalAlignment="Left" />
+                                            <Button Classes="secondary small" Content="{DynamicResource UiShelfResetFilters}" Command="{Binding ResetShelfFiltersCommand}"
+                                                    HorizontalAlignment="Left" Margin="-12,4,0,0" />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
-                            <Button Click="OnCategoryActions" IsVisible="{Binding ShelfCategory, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiShelfCategoryActions}" AutomationProperties.Name="{DynamicResource UiShelfCategoryActions}">
-                                <PathIcon Data="{StaticResource IconMore}" />
-                            </Button>
-                            <views:LocalizedComboBox SelectedIndex="{Binding ShelfSort, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiShelfSort}">
+                            <views:LocalizedComboBox SelectedIndex="{Binding ShelfSort, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource UiShelfSort}"
+                                                     ToolTip.Tip="{DynamicResource UiShelfSort}">
                                 <ComboBoxItem Content="{DynamicResource UiShelfRecent}" />
                                 <ComboBoxItem Content="{DynamicResource UiShelfTitle}" />
                             </views:LocalizedComboBox>
+                            <Button Classes="filterChip" Command="{Binding ClearShelfKindCommand}" VerticalAlignment="Center"
+                                    IsVisible="{Binding ShelfKindLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    ToolTip.Tip="{DynamicResource UiShelfClearFilter}" AutomationProperties.Name="{Binding ShelfKindLabel}"
+                                    AutomationProperties.HelpText="{DynamicResource UiShelfClearFilter}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="{Binding ShelfKindLabel}" VerticalAlignment="Center" />
+                                    <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding HasShelfCategory}">
+                                <Button Classes="filterChip" Command="{Binding AllShelfCategoriesCommand}" VerticalAlignment="Center"
+                                        ToolTip.Tip="{DynamicResource UiShelfClearFilter}" AutomationProperties.Name="{Binding ShelfCategory.Name}"
+                                        AutomationProperties.HelpText="{DynamicResource UiShelfClearFilter}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{DynamicResource UiShelfCategoryChip}" /><Run Text="{Binding ShelfCategory.Name}" />
+                                        </TextBlock>
+                                        <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="CategoryActionsButton" Classes="toolIcon small" Click="OnCategoryActions"
+                                        ToolTip.Tip="{DynamicResource UiShelfCategoryActions}" AutomationProperties.Name="{DynamicResource UiShelfCategoryActions}">
+                                    <PathIcon Data="{StaticResource IconMore}" />
+                                </Button>
+                            </StackPanel>
                         </WrapPanel>
                     </StackPanel>
 
                     <Grid>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="408" Spacing="12" IsVisible="{Binding !HasNotebooks}">
-                            <TextBlock Text="{DynamicResource UiLibrary}" Classes="pageTitle" TextAlignment="Center" />
-                            <TextBlock Text="{DynamicResource UiShelfEmpty}" Classes="emptyTitle" TextAlignment="Center" />
-                            <TextBlock Text="{DynamicResource UiShelfEmptyHint}" TextWrapping="Wrap" TextAlignment="Center" />
-                            <WrapPanel HorizontalAlignment="Center" ItemSpacing="8" LineSpacing="8">
-                                <Button Classes="accent" Command="{Binding NewNotebookCommand}" ToolTip.Tip="{DynamicResource UiNewNotebook}" AutomationProperties.Name="{DynamicResource UiNewNotebook}">
+                        <!-- Empty library (design §6 空狀態). Its 建立筆記本 is the page's one primary button. -->
+                        <StackPanel Classes="emptyState" IsVisible="{Binding !HasNotebooks}">
+                            <PathIcon Data="{StaticResource IconNotebook}" />
+                            <TextBlock Classes="emptyTitle" Text="{DynamicResource UiShelfEmpty}" />
+                            <TextBlock Text="{DynamicResource UiShelfEmptyHint}" />
+                            <WrapPanel HorizontalAlignment="Center" ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
+                                <Button Classes="accent" Command="{Binding NewNotebookCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <PathIcon Data="{StaticResource IconNotebook}" Width="18" Height="18" VerticalAlignment="Center" />
+                                        <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource UiNewNotebook}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Click="OnImportPackageClick" ToolTip.Tip="{DynamicResource UiImportBook}" AutomationProperties.Name="{DynamicResource UiImportBook}">
+                                <Button Click="OnImportPackageClick">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <PathIcon Data="{StaticResource IconImport}" Width="18" Height="18" VerticalAlignment="Center" />
+                                        <PathIcon Data="{StaticResource IconImport}" Width="16" Height="16" VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource UiImportBook}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Click="OnOpenFolderClick" ToolTip.Tip="{DynamicResource UiOpenFolder}" AutomationProperties.Name="{DynamicResource UiOpenFolder}">
+                                <Button Click="OnOpenFolderClick">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <PathIcon Data="{StaticResource IconFolderOpen}" Width="18" Height="18" VerticalAlignment="Center" />
+                                        <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource UiOpenFolder}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                             </WrapPanel>
                         </StackPanel>
-                        <Grid IsVisible="{Binding HasNotebooks}">
-                            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                                <StackPanel Spacing="16">
-                                    <StackPanel Spacing="10" IsVisible="{Binding RecentNotebook, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Border Classes="sectionMarker" />
-                                            <TextBlock Classes="sectionHeading" Text="{DynamicResource UiShelfContinue}" />
-                                        </StackPanel>
-                                        <Border Background="{DynamicResource FeatureBrush}" BorderBrush="{DynamicResource OutlineBrush}"
-                                                BorderThickness="1" CornerRadius="10" ClipToBounds="True">
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="12">
-                                                <Panel Width="64" Height="96">
-                                                    <views:NotebookCover Path="{Binding RecentCoverPath}" />
-                                                    <Border Classes="durationBadge" IsVisible="{Binding RecentDurationLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                        <TextBlock Text="{Binding RecentDurationLabel}" />
-                                                    </Border>
-                                                </Panel>
-                                                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding RecentNotebook.Title}" FontSize="20" FontWeight="Bold"
-                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RecentNotebook.Title}" />
-                                                    <TextBlock Text="{Binding RecentNotebook.Category}" Classes="pageDescription"
-                                                               IsVisible="{Binding RecentNotebook.Category, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                    <TextBlock Text="{Binding RecentMaterialLabel}" Classes="pageDescription"
-                                                               IsVisible="{Binding RecentMaterialLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                    <TextBlock Text="{Binding RecentVideoLabel}" Classes="pageDescription" TextWrapping="Wrap"
-                                                               IsVisible="{Binding RecentVideoLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                    <WrapPanel ItemSpacing="8" LineSpacing="8">
-                                                        <Button Classes="accent" Click="OnContinueNotebook"
-                                                                IsVisible="{Binding RecentVideoLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{DynamicResource UiContinueWatching}" VerticalAlignment="Center" />
-                                                            </StackPanel>
-                                                        </Button>
-                                                        <Button Click="OnOpenRecentNotebook" Content="{DynamicResource UiOpenNotebook}" />
-                                                        <Button x:Name="EditRecentNotebook" Classes="toolIcon" Click="OnEditRecentNotebook"
-                                                                ToolTip.Tip="{DynamicResource UiEditNotebook}" AutomationProperties.Name="{DynamicResource UiEditNotebook}">
-                                                            <PathIcon Data="{StaticResource IconSettings}" />
-                                                        </Button>
-                                                    </WrapPanel>
-                                                </StackPanel>
+                        <ScrollViewer IsVisible="{Binding HasNotebooks}" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,0,48">
+                                <!-- 繼續學習: one compact row (thumbnail, progress, 開啟筆記本, 繼續看). Hidden while filtering. -->
+                                <Border Classes="continueRow" IsVisible="{Binding ShowRecent}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                        <views:NotebookCover Width="48" Height="71" CornerRadius="4" Path="{Binding RecentCoverPath}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Classes="caption" FontWeight="SemiBold" Text="{DynamicResource UiShelfContinue}" />
+                                            <TextBlock Text="{Binding RecentNotebook.Title}" FontSize="16" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RecentNotebook.Title}" />
+                                            <TextBlock Classes="muted" FontSize="13" Text="{Binding RecentDetail}" TextTrimming="CharacterEllipsis"
+                                                       IsVisible="{Binding RecentDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <Grid Margin="0,4,0,0" IsVisible="{Binding HasRecentProgress}">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360" /></Grid.ColumnDefinitions>
+                                                <ProgressBar Maximum="1" Value="{Binding RecentProgress}" AutomationProperties.Name="{DynamicResource UiShelfProgress}" />
                                             </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Classes="sectionMarker" />
-                                        <TextBlock Classes="sectionHeading" Text="{DynamicResource UiShelfCollection}" />
-                                    </StackPanel>
-                                    <ItemsControl ItemsSource="{Binding ShelfDisplays}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="vm:ShelfDisplayFolder">
-                                                <StackPanel Spacing="10" Margin="0,0,0,8">
-                                                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowHeading}">
-                                                        <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                        <Border Background="{DynamicResource ShelfIconSurfaceBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Cards.Count}" FontSize="12" Foreground="{DynamicResource LibraryNotebookBrush}" />
-                                                        </Border>
-                                                    </StackPanel>
-                                                    <ItemsControl ItemsSource="{Binding Cards}">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="16" /></ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="vm:ShelfDisplayCard">
-                                                                <Grid Width="140" RowDefinitions="210,Auto" RowSpacing="6">
-                                                                    <Button Classes="shelfPoster" Padding="0" HorizontalAlignment="Stretch"
-                                                                            VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                                            VerticalContentAlignment="Stretch" ClipToBounds="True"
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Button x:Name="OpenRecentButton" Click="OnOpenRecentNotebook" Content="{DynamicResource UiOpenNotebook}" />
+                                            <Button Click="OnContinueNotebook" IsVisible="{Binding RecentVideoLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource UiContinueWatching}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12" IsVisible="{Binding !!ShelfCardCount}">
+                                    <TextBlock Classes="sectionHeading" Text="{DynamicResource UiShelfCollection}" />
+                                    <TextBlock Classes="caption tabular" Text="{Binding ShelfCardCount}" FontSize="13" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding ShelfDisplays}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:ShelfDisplayFolder">
+                                            <StackPanel Spacing="12" Margin="0,0,0,24">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowHeading}">
+                                                    <TextBlock Classes="subHeading" Text="{Binding Name}" TextWrapping="Wrap" />
+                                                    <TextBlock Classes="caption tabular" Text="{Binding Cards.Count}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <ItemsControl ItemsSource="{Binding Cards}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="24" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="vm:ShelfDisplayCard">
+                                                            <!-- The ⋯ shows on hover or when anything in the book has keyboard focus (design §9). -->
+                                                            <Panel Classes="shelfBook" Width="150">
+                                                                <StackPanel Spacing="8">
+                                                                    <Button Classes="shelfPoster" Height="222" Padding="0" HorizontalAlignment="Stretch"
+                                                                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" ClipToBounds="True"
                                                                             Click="OnShelfNotebook" ContextRequested="OnLibraryContextRequested"
                                                                             AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Title}">
                                                                         <Panel>
@@ -277,54 +408,57 @@
                                                                             </Border>
                                                                         </Panel>
                                                                     </Button>
-                                                                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="2">
-                                                                        <StackPanel Spacing="3">
-                                                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
-                                                                                       MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                                                       ToolTip.Tip="{Binding Title}" />
-                                                                            <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
-                                                                                       Text="{Binding Subtitle}" TextWrapping="Wrap" MaxLines="3"
-                                                                                       TextTrimming="CharacterEllipsis" />
-                                                                        </StackPanel>
-                                                                        <Button Grid.Column="1" Classes="cardTool" VerticalAlignment="Top"
-                                                                                Click="OnBookActions" ToolTip.Tip="{DynamicResource UiNotebookActions}"
-                                                                                AutomationProperties.Name="{DynamicResource UiNotebookActions}">
-                                                                            <PathIcon Data="{StaticResource IconMore}" Width="17" Height="17" />
-                                                                        </Button>
-                                                                    </Grid>
-                                                                </Grid>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <StackPanel HorizontalAlignment="Center" MaxWidth="420" Spacing="12" Margin="0,16"
-                                        IsVisible="{Binding !ShelfBooks.Count}">
-                                        <TextBlock Text="{DynamicResource UiShelfNoMatches}" Classes="emptyTitle" TextAlignment="Center" />
-                                        <Button Content="{DynamicResource UiShelfResetFilters}" Command="{Binding ResetShelfFiltersCommand}" HorizontalAlignment="Center" />
-                                    </StackPanel>
+                                                                    <StackPanel Spacing="2">
+                                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                                   Text="{Binding Subtitle}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <Button Classes="bookMore" Click="OnBookActions"
+                                                                        ToolTip.Tip="{DynamicResource UiNotebookActions}" AutomationProperties.Name="{DynamicResource UiNotebookActions}">
+                                                                    <PathIcon Data="{StaticResource IconMore}" Width="17" Height="17" />
+                                                                </Button>
+                                                            </Panel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <!-- Filters leave nothing: offer 清除篩選 (design §6). -->
+                                <StackPanel Classes="emptyState" IsVisible="{Binding !ShelfBooks.Count}">
+                                    <PathIcon Data="{StaticResource IconSearch}" />
+                                    <TextBlock Classes="emptyTitle" Text="{DynamicResource UiShelfNoMatches}" />
+                                    <TextBlock Text="{DynamicResource UiShelfNoMatchesHint}" />
+                                    <Button Content="{DynamicResource UiShelfResetFilters}" Command="{Binding ResetShelfFiltersCommand}" />
                                 </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
                 </DockPanel>
-                <Border IsVisible="{Binding PendingPackage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1"
-                        Padding="20" CornerRadius="10" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="680">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{DynamicResource UiImportPackTitle}" FontWeight="SemiBold" FontSize="20" />
-                        <TextBlock Text="{Binding PackagePreview}" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="{DynamicResource UiImportToLibrary}" Classes="accent" Command="{Binding ConfirmPackageCommand}" />
-                            <Button Content="{DynamicResource UiReplaceLibraryEntry}" Command="{Binding ReplacePackageCommand}" IsVisible="{Binding CanReplacePackage}"
-                                    ToolTip.Tip="{DynamicResource UiReplaceLibraryHelp}" />
-                            <Button Content="{DynamicResource UiCancel}" Command="{Binding CancelPackageCommand}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
             </Grid>
-        </SplitView>
-    </DockPanel>
+            <!-- Toast: replaces the old status bar (design §6 通知). Bottom center, inverted, closes by itself. -->
+            <Border Grid.ColumnSpan="2" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,24"
+                    IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Toast.Text}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button Grid.Column="1" Content="{Binding Toast.ActionLabel}" Command="{Binding RunToastActionCommand}"
+                            IsVisible="{Binding Toast.HasAction}" Margin="0,0,-8,0" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Long-running notebook work stays visible with progress and cancel until it ends. -->
+        <Border Grid.Row="2" Classes="jobBar" IsVisible="{Binding IsWorking}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding WindowStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="560"
+                           FontSize="13" ToolTip.Tip="{Binding WindowStatus}" AutomationProperties.LiveSetting="Polite" />
+                <ProgressBar Grid.Column="1" IsIndeterminate="True" MaxWidth="360" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="small" Command="{Binding WindowCancelCommand}" Content="{DynamicResource UiCancelWork}" />
+            </Grid>
+        </Border>
+    </Grid>
 </Window>

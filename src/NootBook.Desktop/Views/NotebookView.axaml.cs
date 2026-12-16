@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -28,12 +29,27 @@ public partial class NotebookView : UserControl
     public static IValueConverter SavedCardPartOfSpeech { get; } = new FuncValueConverter<PinCard, string?>(
         card => card?.Kind == "word" ? card.Vocabulary?.PartOfSpeech?.Trim() : null);
 
+    /// <summary>Editor heading such as 「第 3 句」.</summary>
+    public static IValueConverter DialogueNumberLabel { get; } = new FuncValueConverter<int, string>(
+        number => string.Format(UiStrings.Get("UiDialogueNumber"), number));
+
+    /// <summary>Window width at or below which list + detail become one column (design §5.3).</summary>
+    private const double NarrowWidth = 900;
+
+    private bool narrowLayout;
+    private bool subtitleDetailShown;
+    private bool suggestionDetailShown;
+
     /// <summary>Creates the view.</summary>
     public NotebookView()
     {
         InitializeComponent();
-        Loaded += (_, _) => { UpdateSuggestionActions(); UpdateDialogueActions(); BindAnalysisConfirmation(); BindAfterBuild(); };
+        Loaded += (_, _) => { UpdateSuggestionActions(); UpdateDialogueActions(); BindAnalysisConfirmation(); BindAfterBuild(); UpdateNarrowLayout(); };
         DataContextChanged += (_, _) => { BindAnalysisConfirmation(); BindAfterBuild(); };
+        SizeChanged += (_, _) => UpdateNarrowLayout();
+        // Tunnel so Enter opens the detail even when the list item handles the key itself.
+        DialogueList.AddHandler(KeyDownEvent, OnDetailListKeyDown, RoutingStrategies.Tunnel);
+        SuggestionList.AddHandler(KeyDownEvent, OnDetailListKeyDown, RoutingStrategies.Tunnel);
     }
 
     private void OnSuggestionSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateSuggestionActions();
@@ -47,9 +63,77 @@ public partial class NotebookView : UserControl
         QuickAdoptSuggestion.IsVisible = AdoptSuggestion.IsVisible = IgnoreSuggestion.IsVisible = singleUnsaved;
         AdoptSelected.IsVisible = selected.Length > 1;
         AdoptSelected.IsEnabled = selected.Any(item => !item.IsSaved);
+        AdoptAllSuggestions.IsVisible = (DataContext as NotebookViewModel)?.VisibleLearningCards.Any(item => !item.IsSaved) == true;
         SuggestionSelection.Text = selected.Length > 1 ? string.Format(UiStrings.Get("UiSuggestionSelectionCount"), selected.Length)
             : selected is [{ IsSaved: true }] ? UiStrings.Get("UiSuggestionSavedMark") : null;
         SuggestionSelection.IsVisible = SuggestionSelection.Text is not null;
+        UpdateNarrowLayout();
+    }
+
+    /// <summary>
+    /// List + detail side by side; at ≤900px only one shows: the list first, the detail after choosing an item (with a
+    /// back button).
+    /// </summary>
+    private void UpdateNarrowLayout()
+    {
+        if (SubtitleSplit is null || SuggestionSplit is null)
+            return;
+        var narrow = (TopLevel.GetTopLevel(this)?.Bounds.Width ?? Bounds.Width) <= NarrowWidth;
+        if (narrow != narrowLayout)
+        {
+            narrowLayout = narrow;
+            subtitleDetailShown = suggestionDetailShown = false;
+        }
+        ApplySplit(SubtitleListPane, SubtitleDetailPane, SubtitleBack, subtitleDetailShown, hasDetail: true);
+        ApplySplit(SuggestionListPane, SuggestionDetailPane, SuggestionBack, suggestionDetailShown,
+            hasDetail: (DataContext as NotebookViewModel)?.SelectedLearningCard is not null);
+    }
+
+    private void ApplySplit(Control list, Control detail, Control back, bool showDetail, bool hasDetail)
+    {
+        Grid.SetColumnSpan(list, narrowLayout ? 2 : 1);
+        Grid.SetColumn(detail, narrowLayout ? 0 : 1);
+        Grid.SetColumnSpan(detail, narrowLayout ? 2 : 1);
+        list.IsVisible = !narrowLayout || !showDetail;
+        detail.IsVisible = hasDetail && (!narrowLayout || showDetail);
+        back.IsVisible = narrowLayout;
+    }
+
+    private void OnDialogueListTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (narrowLayout && (e.Source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null)
+            ShowDetail(sender);
+    }
+
+    private void OnSuggestionListTapped(object? sender, Avalonia.Input.TappedEventArgs e) => OnDialogueListTapped(sender, e);
+
+    private void OnDetailListKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (narrowLayout && e.Key == Avalonia.Input.Key.Enter && sender is ListBox { SelectedItem: not null })
+        {
+            ShowDetail(sender);
+            e.Handled = true;
+        }
+    }
+
+    private void ShowDetail(object? list)
+    {
+        if (ReferenceEquals(list, SuggestionList))
+            suggestionDetailShown = true;
+        else
+            subtitleDetailShown = true;
+        UpdateNarrowLayout();
+    }
+
+    private void OnDetailBack(object? sender, RoutedEventArgs e)
+    {
+        var suggestions = ReferenceEquals(sender, SuggestionBack);
+        if (suggestions)
+            suggestionDetailShown = false;
+        else
+            subtitleDetailShown = false;
+        UpdateNarrowLayout();
+        (suggestions ? SuggestionList : DialogueList).Focus();
     }
 
     /// <summary>Whether this platform can host native video.</summary>
@@ -136,10 +220,11 @@ public partial class NotebookView : UserControl
             return;
         }
         var range = new AudioRangeEditor(audio.StartMs, audio.EndMs, notebook.Snapshot.Media?.DurationMs ?? 0);
-        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "cardHint" } };
-        var preview = new Button { Content = UiStrings.Get("UiAudioPreview") };
-        var apply = new Button { Content = UiStrings.Get("UiAudioSaveExtract"), Classes = { "accent" } };
-        var reset = new Button { Content = UiStrings.Get("UiAudioResetRange") };
+        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } };
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
+        var preview = new Button { Content = UiStrings.Get("UiAudioPreview"), Classes = { "small" } };
+        var apply = DialogShell.Primary(UiStrings.Get("UiAudioSaveExtract"));
+        var reset = new Button { Content = UiStrings.Get("UiAudioResetRange"), Classes = { "small", "secondary" } };
         int padding;
         try { padding = await notebook.AudioPaddingForNotebookAsync(); }
         catch (Exception exception)
@@ -151,24 +236,13 @@ public partial class NotebookView : UserControl
         var originalStart = Math.Max(0, (long)source.Start.TotalMilliseconds - padding);
         var originalEnd = Math.Min(notebook.Snapshot.Media?.DurationMs ?? long.MaxValue,
             (long)notebook.Snapshot.Dialogues.Skip(sourceIndex).Take(count + 1).Max(d => d.End).TotalMilliseconds + padding);
-        var close = new Button { Content = UiStrings.Get("UiAudioAdjustDone") };
-        var panel = new StackPanel { Margin = new Avalonia.Thickness(20, 16), Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioAdjustHelp"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "pageDescription" } });
+        var close = DialogShell.Cancel(UiStrings.Get("UiAudioAdjustDone"));
+        var panel = new StackPanel { Spacing = 16 };
+        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioAdjustHelp"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } });
         panel.Children.Add(range);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { preview, reset } });
         panel.Children.Add(status);
-        var actions = new Grid { ColumnDefinitions = new("Auto,Auto,*,Auto,Auto"), ColumnSpacing = 8 };
-        actions.Children.Add(preview);
-        Grid.SetColumn(reset, 1);
-        actions.Children.Add(reset);
-        Grid.SetColumn(apply, 3);
-        actions.Children.Add(apply);
-        Grid.SetColumn(close, 4);
-        actions.Children.Add(close);
-        var footer = new Border { BorderThickness = new Avalonia.Thickness(0, 1, 0, 0), Padding = new Avalonia.Thickness(0, 12, 0, 0), Child = actions };
-        footer.Bind(Border.BorderBrushProperty, footer.GetResourceObservable("OutlineBrush"));
-        panel.Children.Add(footer);
-        var dialog = new Window { Title = UiStrings.Get("UiAdjustAudio"), Width = 520, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+        var dialog = DialogShell.Create(UiStrings.Get("UiAdjustAudio"), panel, [close, apply]);
         async Task RunAsync(bool previewOnly)
         {
             var a = range.StartMs;
@@ -210,6 +284,12 @@ public partial class NotebookView : UserControl
             await notebook.AdoptSuggestionsAsync(SuggestionList.SelectedItems?.OfType<LearningCardItemViewModel>().ToArray() ?? []);
     }
 
+    private async void OnAdoptAllCards(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is NotebookViewModel { IsBusy: false } notebook)
+            await notebook.AdoptSuggestionsAsync(notebook.VisibleLearningCards.Where(item => !item.IsSaved).ToArray());
+    }
+
     private async void OnIgnoreCard(object? sender, RoutedEventArgs e)
     {
         if (DataContext is NotebookViewModel { SelectedLearningCard: { } suggestion } notebook)
@@ -222,22 +302,71 @@ public partial class NotebookView : UserControl
         {
             notebook.OnlyNeedsReview = false;
             notebook.OnlyFavorites = false;
+            notebook.SubtitleSearch = "";
         }
     }
 
     private void OnRevealSubtitleEditRequest(object? sender, RoutedEventArgs e) =>
         SubtitleEditorScroll.Offset = default;
 
+    /// <summary>Deletes the line right away; the toast offers 復原 instead of asking first (design principle 5).</summary>
+    private async void OnDeleteDialogue(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is NotebookViewModel notebook && notebook.DeleteCommand.CanExecute(null))
+            await notebook.DeleteCommand.ExecuteAsync(() => ReferenceEquals(DataContext, notebook) && TopLevel.GetTopLevel(this) is not null);
+    }
+
     private void OnDialogueSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateDialogueActions();
 
+    /// <summary>The bulk bar appears only for a multi-line selection; a single line is handled by the editor.</summary>
     private void UpdateDialogueActions()
     {
         if (DialogueList is null || DialogueSelectionActions is null || DialogueSelectionCount is null || ConfirmSelectedDialogues is null)
             return;
         var count = DialogueList.SelectedItems?.Count ?? 0;
-        DialogueSelectionCount.Text = count > 0 ? string.Format(UiStrings.Get("UiSubtitleSelectionCount"), count) : null;
-        ConfirmSelectedDialogues.IsVisible = count > 1;
-        DialogueSelectionActions.IsVisible = count > 0;
+        DialogueSelectionCount.Text = count > 1 ? string.Format(UiStrings.Get("UiSubtitleSelectionCount"), count) : null;
+        DialogueSelectionActions.IsVisible = count > 1;
+    }
+
+    /// <summary>Builds the ⋯ menu when it opens (an empty MenuFlyout never opens, so it is filled before showing).</summary>
+    private void OnMoreMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button)
+            return;
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        if (ReferenceEquals(button, NotebookMore))
+            OnNotebookMoreOpening(menu, EventArgs.Empty);
+        else
+            OnSubtitleMoreOpening(menu, EventArgs.Empty);
+        if (menu.Items.Count > 0)
+            menu.ShowAt(button);
+    }
+
+    private void OnSubtitleMoreOpening(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout menu || DataContext is not NotebookViewModel notebook)
+            return;
+        menu.Items.Clear();
+        if (notebook.HasTranslation && notebook.Selected is not null)
+        {
+            var align = MenuItems.Create(this, UiStrings.Get("UiSubtitleAlign"), UiStrings.Get("UiSubtitleAlignHelp"), "IconSubtitles");
+            align.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                ShowDetail(DialogueList);
+                FlyoutBase.ShowAttachedFlyout(EditTranslationBox);
+            });
+            menu.Items.Add(align);
+        }
+        if (notebook.CanImportTranslationFile)
+        {
+            var repair = MenuItems.Create(this, UiStrings.Get("UiSubtitleRepairAction"), UiStrings.Get("UiSubtitleRepairMenuHelp"), "IconGenerate");
+            repair.Click += OnOpenTranslationRepair;
+            menu.Items.Add(repair);
+        }
+        var copy = MenuItems.Create(this, UiStrings.Get("UiSaveLinesAsNotebook"), UiStrings.Get("UiSaveLinesAsNotebookHelp"), "IconCopy");
+        copy.IsEnabled = notebook.CreateThemedCopy is not null && DialogueList.SelectedItems?.Count > 0;
+        copy.Click += OnCreateThemedCopy;
+        menu.Items.Add(copy);
     }
 
     private async void OnConfirmSelectedDialogues(object? sender, RoutedEventArgs e)
@@ -284,9 +413,11 @@ public partial class NotebookView : UserControl
         scope.SelectedIndex = 0;
         var rights = new CheckBox { Content = UiStrings.Get("UiExportRights") };
         var source = new TextBox { PlaceholderText = UiStrings.Get("UiExportSource") };
-        var next = new Button { Content = UiStrings.Get("UiExportLocation") };
-        var cancel = new Button { Content = UiStrings.Get("UiExportCancel") };
-        var preview = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        Avalonia.Automation.AutomationProperties.SetName(source, UiStrings.Get("UiExportSource"));
+        Avalonia.Automation.AutomationProperties.SetName(scope, UiStrings.Get("UiExportScope"));
+        var next = DialogShell.Primary(UiStrings.Get("UiExportLocation"));
+        var cancel = DialogShell.Cancel(UiStrings.Get("UiExportCancel"));
+        var preview = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "tabular" } };
         void RefreshPreview()
         {
             var selectedSource = scope.SelectedIndex >= firstSourceIndex
@@ -303,39 +434,25 @@ public partial class NotebookView : UserControl
         RefreshPreview();
         var form = new StackPanel
         {
-            Spacing = 16,
-            Children = { new TextBlock { Text = UiStrings.Get("UiExportScope"), FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                scope, audio, source, rights },
+            Spacing = 12,
+            Children = { new TextBlock { Text = UiStrings.Get("UiExportScope"), Classes = { "fieldLabel" } }, scope, audio, source, rights },
         };
         var summary = new StackPanel
         {
-            Spacing = 18,
-            Children = { new TextBlock { Text = UiStrings.Get("UiExportPreview"), FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                preview, new TextBlock { Text = UiStrings.Get("UiExportPrivateData"), TextWrapping = Avalonia.Media.TextWrapping.Wrap } },
+            Spacing = 8,
+            Children = { new TextBlock { Text = UiStrings.Get("UiExportPreview"), Classes = { "fieldLabel" } },
+                preview, new TextBlock { Text = UiStrings.Get("UiExportPrivateData"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } } },
         };
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 20 };
-        var formBorder = new Border { Child = form };
-        formBorder.Classes.Add("studySection");
-        var previewBorder = new Border { Child = summary };
-        previewBorder.Classes.Add("studySection");
-        Grid.SetColumn(previewBorder, 1);
-        columns.Children.Add(formBorder);
-        columns.Children.Add(previewBorder);
-        next.Classes.Add("accent");
-        var dialog = new Window
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 32 };
+        Grid.SetColumn(summary, 1);
+        columns.Children.Add(form);
+        columns.Children.Add(summary);
+        var body = new StackPanel
         {
-            Title = UiStrings.Get("UiExportPack"),
-            Width = 860,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Avalonia.Thickness(20),
-                Spacing = 10,
-                Children = { new TextBlock { Text = notebook.Title, FontSize = 24, FontWeight = Avalonia.Media.FontWeight.SemiBold }, columns, new StackPanel
-                    { Orientation = Orientation.Horizontal, Spacing = 8, Children = { next, cancel } } },
-            },
+            Spacing = 16,
+            Children = { new TextBlock { Text = notebook.Title, Classes = { "muted" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, columns },
         };
+        var dialog = DialogShell.Create(UiStrings.Get("UiExportPack"), body, [cancel, next], wide: true);
         next.Click += (_, _) => dialog.Close(true);
         cancel.Click += (_, _) => dialog.Close(false);
         if (!await dialog.ShowDialog<bool>(owner))
@@ -363,7 +480,7 @@ public partial class NotebookView : UserControl
             };
             notebook.Message = UiStrings.Get("UiExportSaving");
             await Task.Run(() => new PinPackWriter().WriteAsync(snapshot, path, notebook.Directory, options));
-            notebook.Message = string.Format(UiStrings.Get("UiExportSaved"), path);
+            notebook.Message = string.Format(UiStrings.Get("UiExportSaved"), Path.GetFileName(path));
         }
         catch (Exception exception)
         {
@@ -418,23 +535,23 @@ public partial class NotebookView : UserControl
             Value = defaultPadding, FormatString = "0", Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
         Avalonia.Automation.AutomationProperties.SetName(input, label);
         Avalonia.Automation.AutomationProperties.SetHelpText(input, help);
-        var extract = new Button { Content = UiStrings.Get("UiExtractAudio"), Classes = { "accent" }, IsDefault = true };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
+        var extract = DialogShell.Primary(UiStrings.Get("UiExtractAudio"));
+        var cancel = DialogShell.Cancel();
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        status.Bind(TextBlock.ForegroundProperty, status.GetResourceObservable("DangerBrush"));
         Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
-        var dialog = new Window { Title = UiStrings.Get("UiExtractAudio"), Width = 430, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new StackPanel
+        var body = new StackPanel
+        {
+            Spacing = 8, Children =
             {
-                Margin = new Avalonia.Thickness(20), Spacing = 10, Children =
-                {
-                    new TextBlock { Text = Path.GetFileName(path), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    input,
-                    new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, status,
-                    new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { extract, cancel } },
-                },
+                new TextBlock { Text = Path.GetFileName(path), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" },
+                    Margin = new Avalonia.Thickness(0, 0, 0, 8) },
+                new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "fieldLabel" } },
+                input,
+                new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "caption" } }, status,
             },
         };
+        var dialog = DialogShell.Create(UiStrings.Get("UiExtractAudio"), body, [cancel, extract]);
         extract.Click += (_, _) =>
         {
             if (SettingsView.TryReadWholeNumber(input, out var value))

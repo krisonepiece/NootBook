@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using NootBook.Application.Library;
@@ -15,8 +14,9 @@ namespace NootBook.Desktop.Views;
 /// <summary>Main window. File dialogs live in the view because they need the window handle.</summary>
 public partial class MainWindow : Window
 {
-    private bool sidebarVisible = true;
-    private bool compactLayout;
+    /// <summary>At or below this width the sidebar becomes a 64px icon rail (design §5.3).</summary>
+    internal const double CompactRailWidth = 1080;
+
     private bool closingAfterPracticeSave;
     private bool openingNotebookEditor;
     /// <summary>Creates the window.</summary>
@@ -25,41 +25,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is MainWindowViewModel model)
-                model.ResumeGroupVideo = (notebook, source) => VideoStudyWindow.ShowForNotebookAsync(this, notebook, source);
+            if (DataContext is not MainWindowViewModel model)
+                return;
+            model.ResumeGroupVideo = (notebook, source) => VideoStudyWindow.ShowForNotebookAsync(this, notebook, source);
+            ToastService.Host = model.ShowToast;
         };
-        SizeChanged += (_, _) =>
-        {
-            var compact = Bounds.Width < 1000;
-            if (compact == compactLayout) return;
-            compactLayout = compact;
-            sidebarVisible = !compact;
-            UpdateSidebar();
-        };
-    }
-
-    private void OnToggleSidebar(object? sender, RoutedEventArgs e)
-    {
-        sidebarVisible = !sidebarVisible;
-        UpdateSidebar(focusToggle: true);
-    }
-
-    private void UpdateSidebar(bool focusToggle = false)
-    {
-        NavigationShell.IsPaneOpen = sidebarVisible;
-        SidebarBrand.IsVisible = sidebarVisible;
-        Sidebar.Padding = new Avalonia.Thickness(sidebarVisible ? 12 : 8, 16);
-        foreach (var button in NavigationItems.Children.OfType<Button>())
-        {
-            if (button.Content is not Grid grid) continue;
-            grid.ColumnSpacing = sidebarVisible ? 12 : 0;
-            grid.ColumnDefinitions[1].Width = sidebarVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            foreach (var label in grid.Children.OfType<TextBlock>()) label.IsVisible = sidebarVisible;
-        }
-        var labelKey = sidebarVisible ? "UiCollapseSidebar" : "UiExpandSidebar";
-        AutomationProperties.SetName(CollapseSidebar, UiStrings.Get(labelKey));
-        ToolTip.SetTip(CollapseSidebar, UiStrings.Get(labelKey));
-        if (focusToggle) CollapseSidebar.Focus();
+        SizeChanged += (_, _) => Sidebar.Classes.Set("compact", Bounds.Width <= CompactRailWidth);
     }
 
     /// <inheritdoc />
@@ -102,6 +73,36 @@ public partial class MainWindow : Window
         finally { button.IsEnabled = true; }
     }
 
+    private async void OnBatchImportClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel model)
+            await ShowSeriesBatchImportAsync(model, null);
+    }
+
+    /// <summary>Opens 批次匯入影集 for a series, or for a series named in the dialog when <paramref name="group"/> is null.</summary>
+    internal async Task ShowSeriesBatchImportAsync(MainWindowViewModel model, NotebookGroupViewModel? group)
+    {
+        var focused = FocusManager?.GetFocusedElement() as Control;
+        try { await new SeriesBatchImportWindow(model, group).ShowDialog(this); }
+        finally { focused?.Focus(); }
+    }
+
+    /// <summary>Asks for a new series or course name and renames every member.</summary>
+    internal async Task RenameGroupAsync(MainWindowViewModel model, NotebookGroupViewModel group)
+    {
+        try
+        {
+            if (await AskTitleAsync(this, group.Title, UiStrings.Get("UiMediaRenameGroup"),
+                "UiMediaGroupName", "UiSaveNotebookChanges") is { } title && title != group.Title)
+                await model.RenameNotebookGroupAsync(group, title);
+        }
+        catch (Exception exception)
+        {
+            model.StatusMessage = string.Format(UiStrings.Get("UiOperationFailed"), UiStrings.ErrorDetail(exception));
+            DesktopDiagnostics.Failure(model.StatusMessage, exception);
+        }
+    }
+
     private void OnLibraryContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (sender is not Control { DataContext: ShelfDisplayCard card } row) return;
@@ -121,54 +122,75 @@ public partial class MainWindow : Window
             OpenShelfActions(row, model.ShelfCategory);
     }
 
-    internal void OpenShelfActions(Control row, object? item)
+    /// <summary>
+    /// The ⋯ menu of a book, series/course or category (design §6 彈出選單). The same items serve the right-click menu.
+    /// </summary>
+    /// <param name="row">Control the menu opens under.</param>
+    /// <param name="item">A <see cref="LibraryEntry"/>, <see cref="NotebookGroupViewModel"/> or <see cref="LibraryFolder"/>.</param>
+    /// <param name="onGroupPage">The group menu is opened on that group's own page (no 查看所有單元).</param>
+    internal void OpenShelfActions(Control row, object? item, bool onGroupPage = false)
     {
         if (DataContext is not MainWindowViewModel viewModel) return;
 
         var menu = new ContextMenu
         {
-            Placement = PlacementMode.Bottom,
+            Placement = PlacementMode.BottomEdgeAlignedRight,
         };
         switch (item)
         {
             case LibraryEntry entry:
-                AddAction("UiEditNotebook", "IconEdit", () => ShowShelfNotebookEditorAsync(viewModel, entry, row));
-                AddCoverActions(entry.Title, CoverSearch.SuggestedTitle(entry), entry.CoverPath is not null,
+                if (OperatingSystem.IsWindows() && LocalVideoLinks.Find(entry.NotebookId) is not null)
+                    AddAction("UiContinueWatching", "IconPlay", () => viewModel.ResumeGroupMemberAsync(entry));
+                AddAction("UiOpenNotebook", "IconNotebook", () => viewModel.OpenGroupMemberAsync(entry));
+                AddAction("UiEditNotebook", "IconSettings", () => ShowShelfNotebookEditorAsync(viewModel, entry, row));
+                menu.Items.Add(new Separator());
+                AddCoverActions(CoverSearch.SuggestedTitle(entry), entry.CoverPath is not null,
                     path => viewModel.SetNotebookCoverAsync(entry, path), image => viewModel.SetNotebookCoverImageAsync(entry, image),
                     viewModel.IsGroupMember(entry) ? "UiUseGroupCover" : "UiRemoveCover");
                 menu.Items.Add(new Separator());
-                AddAction("UiRemoveNotebook", "IconTrash", () => viewModel.RemoveNotebookAsync(entry));
+                AddAction("UiRemoveNotebook", "IconTrash", () => viewModel.RemoveNotebookAsync(entry), danger: true);
                 break;
             case NotebookGroupViewModel group:
-                AddCoverActions(group.Title, group.Title, viewModel.HasGroupCover(group),
+                if (!onGroupPage)
+                    AddAction(group.IsSeries ? "UiMediaViewEpisodes" : "UiMediaViewUnits", "IconNotebook", () =>
+                    {
+                        viewModel.OpenShelfGroup(group);
+                        return Task.CompletedTask;
+                    });
+                AddAction("UiMediaRenameGroup", "IconEdit", () => RenameGroupAsync(viewModel, group));
+                if (group.IsSeries && !onGroupPage)
+                    AddAction("UiSeriesBatchImportEpisodes", "IconImport", () => ShowSeriesBatchImportAsync(viewModel, group));
+                menu.Items.Add(new Separator());
+                AddCoverActions(group.Title, viewModel.HasGroupCover(group),
                     path => viewModel.SetGroupCoverAsync(group, path), image => viewModel.SetGroupCoverImageAsync(group, image),
                     "UiRemoveCover");
                 break;
             case LibraryFolder folder:
-                AddAction("UiExportCategory", "IconExport", () => ExportLibraryFolderAsync(viewModel, folder));
-                AddAction("UiCreateThemedCopy", "IconNotebook", () => CreateThemedFolderAsync(viewModel, folder));
+                AddAction("UiExportCategory", "IconExport", () => ExportLibraryFolderAsync(viewModel, folder), "UiExportCategoryHint");
+                AddAction("UiCreateThemedCopy", "IconCopy", () => CreateThemedFolderAsync(viewModel, folder), "UiCreateThemedCopyHint");
                 break;
             default:
                 return;
         }
 
+        // Keep a hover-only ⋯ visible while its menu is open.
+        row.Classes.Add("open");
+        menu.Closed += (_, _) => row.Classes.Remove("open");
         menu.Open(row);
 
-        void AddCoverActions(string title, string query, bool hasCover, Func<string?, Task> setFile, Func<byte[], Task> setImage,
+        void AddCoverActions(string query, bool hasCover, Func<string?, Task> setFile, Func<byte[], Task> setImage,
             string removeLabel)
         {
-            AddAction("UiChooseCover", "IconFolderOpen", () => ChooseCoverAsync(setFile));
-            AddAction("UiSearchCover", "IconSearch", () => ShowCoverSearchAsync(title, query, setImage, pasteImmediately: false));
-            AddAction("UiPasteCover", "IconCopy", () => ShowCoverSearchAsync(title, query, setImage, pasteImmediately: true));
+            AddAction("UiChooseCover", "IconImage", () => ChooseCoverAsync(setFile));
+            AddAction("UiSearchCover", "IconSearch", () => ShowCoverSearchAsync(query, setImage, pasteImmediately: false));
+            AddAction("UiPasteCover", "IconCopy", () => ShowCoverSearchAsync(query, setImage, pasteImmediately: true));
             if (hasCover)
                 AddAction(removeLabel, "IconClose", () => setFile(null));
         }
 
-        void AddAction(string label, string icon, Func<Task> action)
+        void AddAction(string label, string icon, Func<Task> action, string? subtitle = null, bool danger = false)
         {
-            var item = new MenuItem { Header = UiStrings.Get(label) };
-            if (this.TryFindResource(icon, out var resource) && resource is Geometry geometry)
-                item.Icon = new PathIcon { Data = geometry, Width = 14, Height = 14 };
+            var item = MenuItems.Create(this, UiStrings.Get(label), subtitle is null ? null : UiStrings.Get(subtitle), icon, danger);
             item.Click += async (_, _) => await action();
             menu.Items.Add(item);
         }
@@ -200,29 +222,16 @@ public partial class MainWindow : Window
         var label = UiStrings.Get(labelKey);
         var input = new TextBox { Text = suggested, PlaceholderText = label };
         AutomationProperties.SetName(input, label);
-        var create = new Button { Content = UiStrings.Get(submitKey), IsDefault = true, Classes = { "accent" } };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var dialog = new Window
+        var cancel = DialogShell.Cancel();
+        var create = DialogShell.Primary(UiStrings.Get(submitKey));
+        var dialog = DialogShell.Create(dialogTitle, new StackPanel
         {
-            Title = dialogTitle, Width = 400, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Avalonia.Thickness(20), Spacing = 10,
-                Children = { new TextBlock { Text = label }, input,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { create, cancel } } },
-            },
-        };
+            Spacing = 6, Children = { new TextBlock { Text = label, Classes = { "fieldLabel" } }, input },
+        }, [cancel, create]);
         create.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(input.Text)) dialog.Close(input.Text.Trim()); };
         cancel.Click += (_, _) => dialog.Close(null);
         dialog.Opened += (_, _) => { input.Focus(); input.SelectAll(); };
         return dialog.ShowDialog<string?>(owner);
-    }
-
-    private async void OnEditRecentNotebook(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control opener && DataContext is MainWindowViewModel { RecentNotebook: { } entry } model)
-            await ShowShelfNotebookEditorAsync(model, entry, opener);
     }
 
     internal async Task ShowShelfNotebookEditorAsync(MainWindowViewModel model, LibraryEntry entry, Control opener)
@@ -242,8 +251,8 @@ public partial class MainWindow : Window
                 notebook.AddSubtitleSource?.Invoke();
             else if (action == NotebookEditorAction.Video)
                 await VideoStudyWindow.ShowForNotebookAsync(this, notebook, editor.SelectedSourceId, chooseVideo: true);
-            else if (!opener.Focus())
-                EditRecentNotebook.Focus();
+            else
+                opener.Focus();
         }
         catch (Exception exception)
         {
@@ -283,28 +292,38 @@ public partial class MainWindow : Window
 
         var executable = new TextBox { Text = saved?.Executable, PlaceholderText = UiStrings.Get("UiPiperExecutableHint") };
         var model = new TextBox { Text = saved?.Model, PlaceholderText = UiStrings.Get("UiPiperModel") };
+        AutomationProperties.SetName(executable, UiStrings.Get("UiPiperExecutable"));
+        AutomationProperties.SetName(model, UiStrings.Get("UiPiperModel"));
         var browse = new Button { Content = UiStrings.Get("UiPiperChooseModel") };
-        var save = new Button { Content = UiStrings.Get("UiSave") };
-        var close = new Button { Content = UiStrings.Get("UiClose") };
-        var dialog = new Window
+        var close = DialogShell.Cancel();
+        var save = DialogShell.Primary(UiStrings.Get("UiSave"));
+        Grid.SetColumn(browse, 1);
+        status.Bind(TextBlock.ForegroundProperty, status.GetResourceObservable("DangerBrush"));
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        var dialog = DialogShell.Create(UiStrings.Get("UiSpeechSettings"), new StackPanel
         {
-            Title = UiStrings.Get("UiSpeechSettings"),
-            Width = 560,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
+            Spacing = 16,
+            Children =
             {
-                Margin = new Avalonia.Thickness(20),
-                Spacing = 10,
-                Children =
+                new TextBlock { Text = UiStrings.Get("UiPiperManualHelp"), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap },
+                new StackPanel { Spacing = 6, Children = { new TextBlock { Text = UiStrings.Get("UiPiperExecutable"), Classes = { "fieldLabel" } }, executable } },
+                new StackPanel
                 {
-                    new TextBlock { Text = UiStrings.Get("UiPiperManualHelp"),
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = UiStrings.Get("UiPiperExecutable") }, executable,
-                    new TextBlock { Text = UiStrings.Get("UiPiperModel") }, model, browse, status,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, close } },
+                    Spacing = 6,
+                    Children =
+                    {
+                        new TextBlock { Text = UiStrings.Get("UiPiperModel"), Classes = { "fieldLabel" } },
+                        new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { model, browse } },
+                    },
                 },
+                status,
             },
+        }, [close, save]);
+        status.IsVisible = !string.IsNullOrEmpty(status.Text);
+        status.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBlock.TextProperty)
+                status.IsVisible = !string.IsNullOrEmpty(status.Text);
         };
         browse.Click += async (_, _) =>
         {
@@ -344,8 +363,30 @@ public partial class MainWindow : Window
                 Patterns = ["*" + PinPackManifest.FileExtension],
             }],
         });
-        if (files is [var file] && file.TryGetLocalPath() is { } path && DataContext is MainWindowViewModel viewModel)
-            await viewModel.PreviewPackageAsync(path);
+        if (files is not [var file] || file.TryGetLocalPath() is not { } path || DataContext is not MainWindowViewModel viewModel)
+            return;
+        await viewModel.PreviewPackageAsync(path);
+        if (viewModel.PendingPackage is null)
+            return;
+
+        // 匯入教材包 preview: cancel · replace (only with one matching notebook) · import (primary).
+        var cancel = DialogShell.Cancel();
+        var replace = DialogShell.Secondary(UiStrings.Get("UiReplaceLibraryEntry"));
+        replace.IsVisible = viewModel.CanReplacePackage;
+        ToolTip.SetTip(replace, UiStrings.Get("UiReplaceLibraryHelp"));
+        var import = DialogShell.Primary(UiStrings.Get("UiImportToLibrary"));
+        var dialog = DialogShell.Create(UiStrings.Get("UiImportPackTitle"),
+            new SelectableTextBlock { Text = viewModel.PackagePreview, TextWrapping = TextWrapping.Wrap }, [cancel, replace, import]);
+        cancel.Click += (_, _) => dialog.Close("cancel");
+        replace.Click += (_, _) => dialog.Close("replace");
+        import.Click += (_, _) => dialog.Close("import");
+        var choice = await dialog.ShowDialog<string?>(this);
+        if (choice == "import")
+            await viewModel.ConfirmPackageCommand.ExecuteAsync(null);
+        else if (choice == "replace")
+            await viewModel.ReplacePackageCommand.ExecuteAsync(null);
+        else
+            viewModel.CancelPackageCommand.Execute(null);
     }
 
     private async void OnOpenFolderClick(object? sender, RoutedEventArgs e)

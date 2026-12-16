@@ -135,6 +135,12 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         await Task.Run(() => services.Learning.SetCardPinnedAsync(item.NotebookId, item.ItemId, false));
         await LoadQueueAsync(await services.Library.ListAsync());
         Status = UiStrings.Get("UiUnpinned");
+        ToastService.ShowUndo(Status, () => RunAsync(async () =>
+        {
+            await Task.Run(() => services.Learning.SetCardPinnedAsync(item.NotebookId, item.ItemId, true));
+            await LoadQueueAsync(await services.Library.ListAsync());
+            Status = UiStrings.Get("UiUndoCompleted");
+        }));
     });
 
     [RelayCommand]
@@ -184,7 +190,11 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
     }
 
     [RelayCommand]
-    private Task PlayReviewAsync() => PlayAsync(ReviewCard);
+    private Task PlayReviewAsync()
+    {
+        ReviewHeard = true;
+        return PlayAsync(ReviewCard);
+    }
 
     /// <summary>Playback rate of the slow listening button.</summary>
     internal const double SlowTempo = 0.75;
@@ -265,6 +275,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
 
     internal void Leave()
     {
+        _ = FlushPinNoteAsync();
         active = false;
         ReadAloudCancelCommand.Execute(null);
         services.AudioPlayer.Stop();
@@ -281,8 +292,9 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
             var pinnedCards = (await cards.ListAsync(library.Where(item => pinnedNotebooks.Contains(item.NotebookId))))
                 .Where(card => pinnedIds.Contains((card.NotebookId, card.ItemId)))
                 .DistinctBy(card => (card.NotebookId, card.ItemId)).ToArray();
-            return (Cards: pinnedCards, History: IsReview ? await services.Learning.LoadReviewsAsync() : []);
+            return (Pins: pins, Cards: pinnedCards, History: IsReview ? await services.Learning.LoadReviewsAsync() : []);
         });
+        RememberReviewSchedule(result.Pins);
         MyPins = StudyResult.WithLinkedMedia(result.Cards);
         SelectedPin = MyPins.FirstOrDefault(item => item.Entry.NotebookId == selected?.NotebookId &&
             item.Entry.ItemId == selected?.ItemId) ?? MyPins.FirstOrDefault();
@@ -297,7 +309,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         var zone = TimeZoneInfo.Local;
         var day = ReviewScheduler.LocalDay(now, zone);
         var progress = ReviewScheduler.GetProgress(history, zone);
-        var due = MyPins.Select(item => item.Entry)
+        var due = MyPins.Select(item => item.Entry).Where(IsReviewScheduled)
             .Select(card => (Card: card, Progress: progress.GetValueOrDefault((card.NotebookId, card.ItemId))))
             .Where(item => item.Progress is null || item.Progress.DueOn <= day)
             .Select(item => (item.Card, Previous: item.Progress?.LastReview))
@@ -314,25 +326,26 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         ReviewSummary = string.Format(UiStrings.Get("UiStudyReviewSummary"), due.Length, completed, history.Count);
         RemainingDueCount = due.Length;
         NotifyReviewState();
-        foreach (var property in new[] { nameof(AgainLabel), nameof(HardLabel), nameof(GoodLabel), nameof(EasyLabel) })
+        ReviewHeard = false;
+        UpdateReviewLog(today);
+        foreach (var property in new[] { nameof(AgainNext), nameof(HardNext), nameof(GoodNext), nameof(EasyNext) })
             OnPropertyChanged(property);
     }
 
-    /// <summary>Rating with its recall hint and actual next local review day.</summary>
-    public string AgainLabel => RatingLabel(ReviewRating.Again, "UiRatingAgain");
-    /// <summary>Rating with its recall hint and actual next local review day.</summary>
-    public string HardLabel => RatingLabel(ReviewRating.Hard, "UiRatingHard");
-    /// <summary>Rating with its recall hint and actual next local review day.</summary>
-    public string GoodLabel => RatingLabel(ReviewRating.Good, "UiRatingGood");
-    /// <summary>Rating with its recall hint and actual next local review day.</summary>
-    public string EasyLabel => RatingLabel(ReviewRating.Easy, "UiRatingEasy");
+    /// <summary>When the card comes back if rated again.</summary>
+    public string AgainNext => NextReview(ReviewRating.Again);
+    /// <summary>When the card comes back if rated hard.</summary>
+    public string HardNext => NextReview(ReviewRating.Hard);
+    /// <summary>When the card comes back if rated good.</summary>
+    public string GoodNext => NextReview(ReviewRating.Good);
+    /// <summary>When the card comes back if rated easy.</summary>
+    public string EasyNext => NextReview(ReviewRating.Easy);
 
-    private string RatingLabel(ReviewRating rating, string key)
+    private string NextReview(ReviewRating rating)
     {
-        if (ReviewCard is not { Entry: var card }) return UiStrings.Get(key);
+        if (ReviewCard is not { Entry: var card }) return "";
         var previous = history.LastOrDefault(item => item.NotebookId == card.NotebookId && item.CardId == card.ItemId);
-        var result = ReviewScheduler.Record(Guid.Empty, card.NotebookId, card.ItemId, DateTimeOffset.UtcNow, rating, previous);
-        return UiStrings.Get(key) + "\n" + string.Format(UiStrings.Get("UiNextReviewDate"), ReviewScheduler.DueDay(result, TimeZoneInfo.Local).ToString("d"));
+        return IntervalLabel(ReviewScheduler.Record(Guid.Empty, card.NotebookId, card.ItemId, DateTimeOffset.UtcNow, rating, previous).IntervalDays);
     }
 
     [RelayCommand]
@@ -350,12 +363,11 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         if (IsBusy || !active)
             return;
         IsBusy = true;
-        Status = UiStrings.Get("UiStudyWorking");
+        // Work in progress is shown by disabled controls, not a toast; only results and failures are announced.
+        Status = null;
         try
         {
             await action();
-            if (Status == UiStrings.Get("UiStudyWorking"))
-                Status = null;
         }
         catch (Exception ex)
         {
@@ -379,9 +391,6 @@ public sealed record StudyResult(StudyCardEntry Entry)
     /// <summary>Whether the practice entry has a recorded subtitle position.</summary>
     public bool HasVideoSource => OperatingSystem.IsWindows() && Entry.StartMs.HasValue;
 
-    /// <summary>Whether optional advanced card information is available.</summary>
-    public bool HasDetails => Entry.Card is { } card && (card.Vocabulary is not null ||
-        new[] { card.DictionaryForm, card.Usage, card.Pattern }.Any(value => !string.IsNullOrWhiteSpace(value)));
     /// <summary>Source and category for scanning the personal collection, without playback timing.</summary>
     public string CollectionSourceLabel => string.Join(" · ", new[]
         { Entry.Source, Entry.Title == Entry.Source ? "" : Entry.Title, Entry.Category }.Where(value => value.Length > 0));

@@ -1,8 +1,7 @@
-using Avalonia;
+using System.ComponentModel;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
@@ -12,8 +11,35 @@ namespace NootBook.Desktop.Views;
 /// <summary>Local AI provider settings.</summary>
 public partial class AiSettingsView : UserControl
 {
+    private AiSettingsViewModel? settings;
+
     /// <summary>Creates the view.</summary>
     public AiSettingsView() => InitializeComponent();
+
+    /// <inheritdoc />
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (settings is not null)
+            settings.PropertyChanged -= OnSettingsChanged;
+        settings = DataContext as AiSettingsViewModel;
+        if (settings is not null)
+            settings.PropertyChanged += OnSettingsChanged;
+    }
+
+    // 移除設定 asks in a danger dialog; the view model's two-step removal stays the source of truth.
+    private async void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AiSettingsViewModel.IsClearConfirmationVisible) || sender is not AiSettingsViewModel
+            { IsClearConfirmationVisible: true } model || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        var confirmed = await DialogShell.ConfirmAsync(owner, UiStrings.Get("UiAiRemoveTitle"), UiStrings.Get("UiAiRemoveHelp"),
+            UiStrings.Get("UiAiConfirmRemove"), danger: true, focusCancel: true);
+        if (confirmed)
+            await model.ConfirmClearCommand.ExecuteAsync(null);
+        else
+            model.CancelClearCommand.Execute(null);
+    }
 
     private async void OnAddModels(object? sender, RoutedEventArgs e)
     {
@@ -26,20 +52,16 @@ public partial class AiSettingsView : UserControl
         var custom = new TextBox { PlaceholderText = UiStrings.Get("UiAiModelId"), MaxLength = 200 };
         AutomationProperties.SetName(custom, customLabel);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        error.Bind(TextBlock.ForegroundProperty, error.GetResourceObservable("DangerBrush"));
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
-        var confirm = new Button
-        {
-            Content = UiStrings.Get("UiAiConfirmModels"), IsDefault = true, IsEnabled = false, Classes = { "accent" },
-        };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
+        var confirm = DialogShell.Primary(UiStrings.Get("UiAiConfirmModels"));
+        confirm.IsEnabled = false;
+        var cancel = DialogShell.Cancel();
         var content = new StackPanel { Spacing = 16 };
         if (suggestions.Length > 0)
         {
             var choices = new StackPanel { Spacing = 4 };
-            choices.Children.Add(new TextBlock
-            {
-                Text = UiStrings.Get("UiAiSuggestedModels"), FontWeight = FontWeight.SemiBold,
-            });
+            choices.Children.Add(new TextBlock { Text = UiStrings.Get("UiAiSuggestedModels"), Classes = { "fieldLabel" } });
             foreach (var suggestion in suggestions)
                 choices.Children.Add(suggestion);
             content.Children.Add(choices);
@@ -47,19 +69,9 @@ public partial class AiSettingsView : UserControl
         content.Children.Add(new StackPanel
         {
             Spacing = 6,
-            Children = { new TextBlock { Text = customLabel }, custom, error },
+            Children = { new TextBlock { Text = customLabel, Classes = { "fieldLabel" } }, custom, error },
         });
-        content.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8,
-            Children = { cancel, confirm },
-        });
-        var dialog = new Window
-        {
-            Title = UiStrings.Get("UiAiAddModel"), Width = 440, SizeToContent = SizeToContent.Height,
-            CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Border { Padding = new Thickness(24), Child = content },
-        };
+        var dialog = DialogShell.Create(UiStrings.Get("UiAiAddModel"), content, [cancel, confirm]);
 
         void UpdateSelection()
         {

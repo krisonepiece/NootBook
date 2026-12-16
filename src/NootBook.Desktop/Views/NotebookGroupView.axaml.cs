@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
 
 namespace NootBook.Desktop.Views;
@@ -16,10 +15,12 @@ public partial class NotebookGroupView : UserControl
         Loaded += (_, _) => GroupHeading.Focus();
     }
 
+    private MainWindow? Owner => TopLevel.GetTopLevel(this) as MainWindow;
+
     private async void OnOpenMember(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: NotebookGroupMember member } button &&
-            TopLevel.GetTopLevel(this) is MainWindow { DataContext: MainWindowViewModel main })
+            Owner is { DataContext: MainWindowViewModel main })
         {
             button.IsEnabled = false;
             try { await main.OpenGroupMemberAsync(member.Entry); }
@@ -27,74 +28,45 @@ public partial class NotebookGroupView : UserControl
         }
     }
 
-    private async void OnResumeMember(object? sender, RoutedEventArgs e)
+    private async void OnOpenNext(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: NotebookGroupMember member } button &&
-            TopLevel.GetTopLevel(this) is MainWindow { DataContext: MainWindowViewModel main })
+        if (sender is Button button && DataContext is NotebookGroupViewModel { NextMember: { } member } &&
+            Owner is { DataContext: MainWindowViewModel main })
         {
             button.IsEnabled = false;
-            try { await main.ResumeGroupMemberAsync(member.Entry); }
+            try { await main.OpenGroupMemberAsync(member.Entry); }
             finally { button.IsEnabled = true; }
         }
     }
 
     private void OnMemberActions(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control { DataContext: NotebookGroupMember member } button &&
-            TopLevel.GetTopLevel(this) is MainWindow owner)
+        if (sender is Control { DataContext: NotebookGroupMember member } button && Owner is { } owner)
             owner.OpenShelfActions(button, member.Entry);
     }
 
-    private void OnGroupCoverActions(object? sender, RoutedEventArgs e)
+    private void OnMemberContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (sender is Control button && DataContext is NotebookGroupViewModel group && TopLevel.GetTopLevel(this) is MainWindow owner)
-            owner.OpenShelfActions(button, group);
-    }
-
-    private async void OnMemberListKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && e.Source is ListBox or ListBoxItem &&
-            sender is ListBox { SelectedItem: NotebookGroupMember member } &&
-            TopLevel.GetTopLevel(this) is MainWindow { DataContext: MainWindowViewModel main })
-        {
-            e.Handled = true;
-            await main.OpenGroupMemberAsync(member.Entry);
-        }
-    }
-
-    private async void OnRenameGroup(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || DataContext is not NotebookGroupViewModel group ||
-            TopLevel.GetTopLevel(this) is not MainWindow { DataContext: MainWindowViewModel main } owner)
+        if (sender is not Control { DataContext: NotebookGroupMember member } row || Owner is not { } owner)
             return;
+        e.Handled = true;
+        owner.OpenShelfActions(row, member.Entry);
+    }
 
-        button.IsEnabled = false;
-        try
-        {
-            if (await MainWindow.AskTitleAsync(owner, group.Title, UiStrings.Get("UiMediaRenameGroup"),
-                "UiMediaGroupName", "UiSaveNotebookChanges") is { } title && title != group.Title)
-                await main.RenameNotebookGroupAsync(group, title);
-        }
-        catch (Exception exception)
-        {
-            main.StatusMessage = string.Format(UiStrings.Get("UiOperationFailed"), UiStrings.ErrorDetail(exception));
-            DesktopDiagnostics.Failure(main.StatusMessage, exception);
-        }
-        finally
-        {
-            button.IsEnabled = true;
-            button.Focus();
-        }
+    private void OnGroupActions(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control button && DataContext is NotebookGroupViewModel group && Owner is { } owner)
+            owner.OpenShelfActions(button, group, onGroupPage: true);
     }
 
     private async void OnBatchImport(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || DataContext is not NotebookGroupViewModel { IsSeries: true } group ||
-            TopLevel.GetTopLevel(this) is not MainWindow { DataContext: MainWindowViewModel main } owner)
+            Owner is not { DataContext: MainWindowViewModel main } owner)
             return;
 
         button.IsEnabled = false;
-        try { await new SeriesBatchImportWindow(main, group).ShowDialog(owner); }
+        try { await owner.ShowSeriesBatchImportAsync(main, group); }
         finally { button.IsEnabled = true; button.Focus(); }
     }
 }

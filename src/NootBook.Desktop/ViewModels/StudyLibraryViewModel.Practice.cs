@@ -46,13 +46,29 @@ public partial class StudyLibraryViewModel
         new(PracticeKind.Listening, UiStrings.Get("UiStudyListeningMode")),
     ];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PracticeAvailability), nameof(CanStartPractice), nameof(PracticeUnavailableText))]
+    [NotifyPropertyChangedFor(nameof(PracticeAvailability), nameof(CanStartPractice), nameof(PracticeUnavailableText), nameof(PracticeModeIndex))]
     public partial PracticeOption? PracticeMode { get; set; }
+    /// <summary>Position of the chosen exercise among the option cards.</summary>
+    public int PracticeModeIndex
+    {
+        get => PracticeMode is { } mode ? PracticeModes.ToList().IndexOf(mode) : -1;
+        set { if (value >= 0 && value < PracticeModes.Count) PracticeMode = PracticeModes[value]; }
+    }
     /// <summary>Supported short round sizes.</summary>
     public IReadOnlyList<int> RoundSizes { get; } = [3, 5, 10];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PracticeAvailability))]
+    [NotifyPropertyChangedFor(nameof(PracticeAvailability), nameof(RoundSizeIndex))]
     public partial int RoundSize { get; set; } = 5;
+    /// <summary>Segment labels for the round sizes.</summary>
+    public IReadOnlyList<string> RoundSizeLabels => RoundSizes.Select(size => string.Format(UiStrings.Get("UiPracticeRoundSizeOption"), size)).ToArray();
+    /// <summary>Position of the chosen round size in the segmented control.</summary>
+    public int RoundSizeIndex
+    {
+        get => RoundSizes.ToList().IndexOf(RoundSize);
+        set { if (value >= 0 && value < RoundSizes.Count) RoundSize = RoundSizes[value]; }
+    }
+    /// <summary>Whether any notebook has a card to practice, regardless of the source filter.</summary>
+    public bool HasAnyPracticeCards => practiceCards.Count > 0;
     [ObservableProperty]
     public partial bool ActiveAnswering { get; set; } = true;
     [ObservableProperty]
@@ -65,6 +81,12 @@ public partial class StudyLibraryViewModel
     public bool IsChoosingPractice => Session is null && !PracticeComplete;
     /// <summary>bool CanResumePractice.</summary>
     public bool CanResumePractice => resumableRound is { Complete: false };
+    /// <summary>Where the unfinished round stopped, named by its notebook.</summary>
+    public string PracticeResumeSummary => resumableRound is { Complete: false } saved
+        ? string.Format(UiStrings.Get("UiPracticeResumeSummary"),
+            practiceCards.FirstOrDefault(card => card.Entry.NotebookId == saved.Items[saved.Attempts.Length].NotebookId)?.Entry.Title
+                ?? UiStrings.Get("UiPractice"), saved.Attempts.Length + 1, saved.Items.Length)
+        : "";
     /// <summary>bool CanStartPractice.</summary>
     public bool CanStartPractice => EligibleCards.Count > 0;
     private IReadOnlyList<StudyResult> EligibleCards => PracticeCards.Where(card =>
@@ -73,8 +95,8 @@ public partial class StudyLibraryViewModel
     public string PracticeUnavailableText => UiStrings.Get(PracticeMode?.Kind == PracticeKind.Listening
         ? "UiPracticeUnavailableListening" : "UiPracticeUnavailable");
     /// <summary>string PracticeAvailability.</summary>
-    public string PracticeAvailability => string.Format(UiStrings.Get("UiPracticeAvailability"), EligibleCards.Count,
-        Math.Min(RoundSize, EligibleCards.Count), Math.Max(1, Math.Min(RoundSize, EligibleCards.Count)));
+    public string PracticeAvailability => string.Format(UiStrings.Get(EligibleCards.Count < RoundSize
+        ? "UiPracticeAvailabilityShort" : "UiPracticeAvailability"), EligibleCards.Count, Math.Min(RoundSize, EligibleCards.Count));
     /// <summary>string PracticeAdvanceLabel.</summary>
     public string PracticeAdvanceLabel => UiStrings.Get(round is null || round.Attempts.Length + 1 >= round.Items.Length ? "UiPracticeFinish" : "UiPracticeNext");
     /// <summary>string PracticeProgress.</summary>
@@ -87,7 +109,11 @@ public partial class StudyLibraryViewModel
         round.Attempts.Count(a => a.Outcome == PracticeOutcome.NotYet),
         round.Attempts.Count(a => a.Outcome == PracticeOutcome.Viewed));
     /// <summary>bool HasUnfamiliarCards.</summary>
-    public bool HasUnfamiliarCards => round?.Attempts.Any(a => a.Outcome is PracticeOutcome.WithHelp or PracticeOutcome.NotYet) == true;
+    public bool HasUnfamiliarCards => PracticeUnfamiliarCount > 0;
+    /// <summary>Cards answered with help or not yet recalled in this round.</summary>
+    public int PracticeUnfamiliarCount => round?.Attempts.Count(a => a.Outcome is PracticeOutcome.WithHelp or PracticeOutcome.NotYet) ?? 0;
+    /// <summary>Retry button text with the number of cards it covers.</summary>
+    public string PracticeRetryLabel => string.Format(UiStrings.Get("UiPracticeRetry"), PracticeUnfamiliarCount);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanAdvancePractice), nameof(ShowPracticeInput), nameof(CanUsePracticeHint), nameof(ShowPracticeHint))]
     public partial bool PracticeAnswerShown { get; private set; }
@@ -116,8 +142,16 @@ public partial class StudyLibraryViewModel
     /// <summary>Whether answer choices are offered for the current question.</summary>
     public bool ShowPracticeChoices => !PracticeAnswerShown && PracticeChoices.Count > 0;
     /// <summary>Hint button text with the next step number.</summary>
-    public string PracticeHintLabel => string.Format(UiStrings.Get("UiPracticeHintStep"),
-        Math.Min(PracticeHintLevel + 1, Math.Max(1, hintSteps.Count)), Math.Max(1, hintSteps.Count));
+    public string PracticeHintLabel => PracticeHintLevel == 0 ? UiStrings.Get("UiPracticeHint")
+        : string.Format(UiStrings.Get("UiPracticeHintStep"), Math.Min(PracticeHintLevel + 1, hintSteps.Count), hintSteps.Count);
+    /// <summary>Whether the question is heard rather than read, so it shows a large play button.</summary>
+    public bool IsListeningQuestion => Session?.Question.Kind == PracticeKind.Listening;
+    /// <summary>Notebook, start time and subtitle the card came from, shown with the revealed answer.</summary>
+    public string? PracticeSourceLine => Session is { Card.Entry: var entry } && (entry.StartMs.HasValue || !string.IsNullOrWhiteSpace(entry.SourceText))
+        ? string.Format(UiStrings.Get("UiPracticeSourceLine"), string.Join(" · ", new[]
+            { entry.Source, entry.StartMs is { } start ? TimeSpan.FromMilliseconds(start).ToString(start >= 3_600_000 ? @"h\:mm\:ss" : @"mm\:ss") : "",
+              entry.SourceText is { } line && line != entry.Text ? line : "" }.Where(value => !string.IsNullOrWhiteSpace(value))))
+        : null;
     /// <summary>Meaning shown beside a cloze blank, so the sentence can be completed from its sense.</summary>
     public string? PracticeMeaningCue => Session is { Question.Kind: PracticeKind.Cloze, Card.Entry.Explanation: { Length: > 0 } meaning }
         ? string.Format(UiStrings.Get("UiPracticeClozeMeaning"), meaning) : null;
@@ -231,56 +265,6 @@ public partial class StudyLibraryViewModel
     /// <summary>Whether the round recorded self-assessed answers.</summary>
     public bool HasAssessedPractice => round?.Attempts.Any(a => a.Outcome != PracticeOutcome.Viewed) == true;
 
-    /// <summary>Private note for the currently selected pin.</summary>
-    [ObservableProperty]
-    public partial string PinNote { get; set; } = "";
-
-    /// <summary>Whether the selected pin's note is ready to edit.</summary>
-    [ObservableProperty]
-    public partial bool PinNoteReady { get; private set; }
-
-    partial void OnSelectedPinChanged(StudyResult? value)
-    {
-        ReadAloudCancelCommand.Execute(null);
-        if (IsPins)
-            services.AudioPlayer.Stop();
-        if (IsPins)
-            _ = LoadPinNoteAsync(value);
-    }
-
-    private async Task LoadPinNoteAsync(StudyResult? item)
-    {
-        PinNoteReady = false;
-        PinNote = "";
-        if (item is not { Entry: var card })
-            return;
-
-        try
-        {
-            var note = await Task.Run(() => services.Learning.LoadCardNoteAsync(card.NotebookId, card.ItemId));
-            if (!active || !ReferenceEquals(SelectedPin, item))
-                return;
-            PinNote = note?.Note ?? "";
-            PinNoteReady = note?.IsPinned == true;
-        }
-        catch (Exception exception)
-        {
-            if (active && ReferenceEquals(SelectedPin, item))
-                Status = UiStrings.Get("UiStudyFailed");
-            DesktopDiagnostics.Failure("Could not load the pin note.", exception);
-        }
-    }
-
-    [RelayCommand]
-    private Task SavePinNoteAsync() => RunAsync(async () =>
-    {
-        if (SelectedPin is not { Entry: var card } || !PinNoteReady)
-            return;
-        var note = PinNote;
-        await Task.Run(() => services.Learning.SaveCardNoteAsync(card.NotebookId, card.ItemId, note));
-        Status = UiStrings.Get("UiNoteSaved");
-    });
-
     private async Task LoadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
     {
         practiceCards = await Task.Run(async () => StudyResult.WithLinkedMedia(await cards.ListAsync(library)));
@@ -312,7 +296,7 @@ public partial class StudyLibraryViewModel
             var progress = ReviewScheduler.GetProgress(await services.Learning.LoadReviewsAsync(), TimeZoneInfo.Local);
             todayProgress = progress;
             var day = ReviewScheduler.LocalDay(DateTimeOffset.UtcNow, TimeZoneInfo.Local);
-            var due = pins.Where(p => !progress.TryGetValue((p.NotebookId, p.CardId), out var state) || state.DueOn <= day)
+            var due = pins.Where(p => p.IsReviewScheduled && (!progress.TryGetValue((p.NotebookId, p.CardId), out var state) || state.DueOn <= day))
                 .Select(p => (p.NotebookId, p.CardId)).ToHashSet();
             todayReviews = due.ToDictionary(key => key, key => progress.GetValueOrDefault(key)?.LastReview.Id);
             practiceCards = practiceCards.OrderByDescending(c => due.Contains((c.Entry.NotebookId, c.Entry.ItemId))).ToArray();
@@ -324,6 +308,8 @@ public partial class StudyLibraryViewModel
         PracticeMode = PracticeModes[0];
         resumableRound = await services.Learning.LoadPracticeRoundAsync(PracticeSlot);
         OnPropertyChanged(nameof(CanResumePractice));
+        OnPropertyChanged(nameof(PracticeResumeSummary));
+        OnPropertyChanged(nameof(HasAnyPracticeCards));
     }
 
     partial void OnSourceChanged(StudyFilter? value)
@@ -391,6 +377,23 @@ public partial class StudyLibraryViewModel
         round = new(Guid.NewGuid(), items, [], ActiveAnswering);
         await SaveRoundAsync();
         await ShowPracticeItemAsync();
+    }
+
+    /// <summary>Drops the unfinished round; finished answers stay recorded, and the toast can bring it back.</summary>
+    [RelayCommand]
+    private Task DiscardPracticeAsync() => RunAsync(async () =>
+    {
+        if (resumableRound is not { Complete: false } saved) return;
+        await SaveDiscardedAsync(saved with { Items = saved.Items[..saved.Attempts.Length] });
+        ToastService.ShowUndo(UiStrings.Get("UiPracticeDiscarded"), () => RunAsync(() => SaveDiscardedAsync(saved)));
+    });
+
+    private async Task SaveDiscardedAsync(PracticeRound value)
+    {
+        await services.Learning.SavePracticeRoundAsync(PracticeSlot, value);
+        resumableRound = value;
+        OnPropertyChanged(nameof(CanResumePractice));
+        OnPropertyChanged(nameof(PracticeResumeSummary));
     }
 
     [RelayCommand]
@@ -611,7 +614,8 @@ public partial class StudyLibraryViewModel
             nameof(PracticeNextIndependent), nameof(PracticeNextWithHelp), nameof(PracticeNextNotYet), nameof(ShowPracticeNextReview),
             nameof(PracticeIndependentTip), nameof(PracticeIndependentCount), nameof(PracticeWithHelpCount), nameof(PracticeNotYetCount),
             nameof(PracticeViewedCount), nameof(HasAssessedPractice), nameof(PracticeViewedSummary), nameof(ShowPracticeNextButton), nameof(ShowPracticeAudio),
-            nameof(PracticeSlotAnswer), nameof(UseLetterSlots), nameof(PracticeResponseHelp) })
+            nameof(PracticeSlotAnswer), nameof(UseLetterSlots), nameof(PracticeResponseHelp), nameof(PracticeResumeSummary),
+            nameof(PracticeUnfamiliarCount), nameof(PracticeRetryLabel), nameof(IsListeningQuestion), nameof(PracticeSourceLine) })
             OnPropertyChanged(property);
     }
     [RelayCommand]

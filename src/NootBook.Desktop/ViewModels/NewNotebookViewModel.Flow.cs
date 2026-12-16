@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NootBook.Desktop.Services;
 using NootBook.Infrastructure.Media;
 
 namespace NootBook.Desktop.ViewModels;
@@ -45,6 +46,36 @@ public partial class NewNotebookViewModel
         ShowAfterBuildOptions && CanTranslateAfterBuild && TranslateAfterBuild,
         ShowAfterBuildOptions && SuggestAfterBuild);
 
+    /// <summary>Whether an original subtitle file, embedded track or generated transcript is chosen.</summary>
+    public bool HasOriginal => HasGeneratedOriginal || SourceTrack is not null || !string.IsNullOrWhiteSpace(SourcePath);
+
+    /// <summary>Whether a translation subtitle file or embedded track is chosen.</summary>
+    public bool HasTranslation => !CanTranslateAfterBuild;
+
+    /// <summary>Whether a local video is chosen.</summary>
+    public bool HasVideo => !string.IsNullOrWhiteSpace(VideoPath);
+
+    /// <summary>What the original subtitle slot shows: file name, embedded track or generated transcript.</summary>
+    public string? OriginalDisplay => HasGeneratedOriginal ? UiStrings.Get("UiSubtitleGeneratedSelected")
+        : SourceTrackLabel ?? FileName(SourcePath);
+
+    /// <summary>What the translation slot shows: file name or embedded track.</summary>
+    public string? TranslationDisplay => TargetTrackLabel ?? FileName(TargetPath);
+
+    /// <summary>File name of the chosen video.</summary>
+    public string? VideoDisplay => FileName(VideoPath);
+
+    /// <summary>「產生字幕」 is only offered for a chosen video that has no original subtitles yet (design §7).</summary>
+    public bool ShowGenerateSubtitles => CanGenerateSubtitles && !HasOriginal;
+
+    /// <summary>Original and translation can trade places unless the original is a generated transcript.</summary>
+    public bool CanSwapSubtitles => !HasGeneratedOriginal && (HasOriginal || HasTranslation);
+
+    /// <summary>Explains why the create button is disabled, or what an untouched form creates.</summary>
+    public string? CreateHint => RequiredInputHint ?? (ShowSubtitleInputs ? null : UiStrings.Get("UiNewEmptyNotebookHint"));
+
+    private static string? FileName(string? path) => string.IsNullOrWhiteSpace(path) ? null : Path.GetFileName(path);
+
     /// <summary>Picking any material means the notebook imports subtitles; an untouched form still creates an empty notebook.</summary>
     private void MaterialChanged()
     {
@@ -53,13 +84,31 @@ public partial class NewNotebookViewModel
             ImportSubtitles = true;
         OnPropertyChanged(nameof(CanTranslateAfterBuild));
         OnPropertyChanged(nameof(ShowAfterBuildOptions));
+        OnPropertyChanged(nameof(HasOriginal));
+        OnPropertyChanged(nameof(HasTranslation));
+        OnPropertyChanged(nameof(HasVideo));
+        OnPropertyChanged(nameof(OriginalDisplay));
+        OnPropertyChanged(nameof(TranslationDisplay));
+        OnPropertyChanged(nameof(VideoDisplay));
+        OnPropertyChanged(nameof(ShowGenerateSubtitles));
+        OnPropertyChanged(nameof(CanSwapSubtitles));
+        OnPropertyChanged(nameof(CreateHint));
     }
 
+    partial void OnGeneratedOriginalSubtitlesChanged(string? value) => MaterialChanged();
     partial void OnSourceTrackChanged(EmbeddedSubtitleTrack? value) => MaterialChanged();
     partial void OnTargetTrackChanged(EmbeddedSubtitleTrack? value) => MaterialChanged();
-    partial void OnImportSubtitlesChanged(bool value) => OnPropertyChanged(nameof(ShowAfterBuildOptions));
+    partial void OnImportSubtitlesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowAfterBuildOptions));
+        OnPropertyChanged(nameof(CreateHint));
+    }
     partial void OnWorkDirectoryChanged(string? value) => OnPropertyChanged(nameof(StorageLocation));
-    partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(StorageLocation));
+    partial void OnTitleChanged(string value)
+    {
+        OnPropertyChanged(nameof(StorageLocation));
+        OnPropertyChanged(nameof(CreateHint));
+    }
 }
 
 /// <summary>AI work to offer right after a notebook is created; each still shows its own cost confirmation.</summary>

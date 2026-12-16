@@ -148,14 +148,16 @@ internal partial class VideoStudyWindow
             ? string.Format(UiStrings.Get("UiVideoPracticeProgress"), round.Percent) : null;
         var status = practiceFeedback ?? (practiceDurationMs == 0 ? UiStrings.Get("UiVideoPracticeUnavailable") : null);
         PracticeCount.Text = count;
-        PracticeCount.IsVisible = count is not null;
+        PracticeCount.IsVisible = PracticeCountBar.IsVisible = count is not null;
+        PracticeCountBar.Value = Math.Clamp((completedPracticeCount ?? 0) / (double)PracticeGoal, 0, 1);
+        PracticeProgressBar.Value = practice?.Percent ?? 0;
         PracticeProgress.Text = progress;
         PracticeProgress.IsVisible = progress is not null;
         if (PracticeStatus.Text != status)
             PracticeStatus.Text = status;
         PracticeStatus.IsVisible = status is not null;
         PracticeBadgeText.Text = completedPracticeCount is { } done
-            ? $"{done}/{PracticeGoal}" + (practice is { } current ? $" · {current.Percent}%" : "")
+            ? $"{done}/{PracticeGoal}"
             : practiceLoadFailed ? "!" : "…";
         ToolTip.SetTip(PracticePanel, string.Join("\n", new[] { count, progress, status }.Where(text => text is not null)));
         PracticePanel.Classes.Set("accent", ready);

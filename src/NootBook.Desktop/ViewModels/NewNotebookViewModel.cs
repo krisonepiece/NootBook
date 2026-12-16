@@ -145,7 +145,7 @@ public partial class NewNotebookViewModel(
     /// <summary>Latest feedback, displayed beside the create action.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
-    private partial string? Message { get; set; }
+    public partial string? Message { get; private set; }
 
     /// <summary>Explains what is needed to continue or reports the latest import result.</summary>
     public string? StatusText => Message ?? RequiredInputHint;

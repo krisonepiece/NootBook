@@ -15,62 +15,87 @@ namespace NootBook.Desktop.Views;
 internal sealed class SeriesBatchImportWindow : Window
 {
     private readonly MainWindowViewModel main;
-    private readonly NotebookGroupViewModel group;
+    private readonly NotebookGroupViewModel? group;
+    private readonly TextBox seriesName = new();
     private readonly TextBox sourceLanguage = new();
     private readonly TextBox targetLanguage = new();
     private readonly StackPanel preview = new() { Spacing = 10 };
     private readonly List<EpisodeRow> rows = [];
     private readonly Button choose = new() { Content = UiStrings.Get("UiMaterialChooseFiles") };
-    private readonly Button import = new() { Content = UiStrings.Get("UiSeriesBatchImportSelected"), Classes = { "accent" }, IsEnabled = false };
-    private readonly Button close = new() { Content = UiStrings.Get("UiClose"), IsCancel = true };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button import = DialogShell.Primary(UiStrings.Get("UiSeriesBatchImportSelected"));
+    private readonly Button close = DialogShell.Cancel(UiStrings.Get("UiClose"));
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
     private CancellationTokenSource? importCancellation;
     private bool choosing;
 
-    internal SeriesBatchImportWindow(MainWindowViewModel main, NotebookGroupViewModel group)
+    /// <param name="main">Shell view model that performs the import.</param>
+    /// <param name="group">Series to add episodes to, or null to name a new (or existing) series in the dialog.</param>
+    internal SeriesBatchImportWindow(MainWindowViewModel main, NotebookGroupViewModel? group)
     {
         this.main = main;
         this.group = group;
-        Title = UiStrings.Get("UiSeriesBatchImport");
-        Width = 820;
+        // Same look as DialogShell (design §6, 760px wide variant): empty native caption, 20px in-content title,
+        // scrolling body, and a divided footer with the status on the left and the actions on the right.
+        var title = group is null ? UiStrings.Get("UiSeriesBatchImport")
+            : string.Format(UiStrings.Get("UiSeriesBatchImportInto"), group.Title);
+        Title = string.Empty;
+        AutomationProperties.SetName(this, title);
+        Width = DialogShell.WideWidth;
         Height = 720;
         MinWidth = 620;
         MinHeight = 460;
+        CanMinimize = false;
+        ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        sourceLanguage.Text = group.Members[0].Entry.SourceLanguage;
-        targetLanguage.Text = group.Members[0].Entry.TargetLanguage;
+        Bind(BackgroundProperty, this.GetResourceObservable("SurfaceBrush"));
+        import.IsEnabled = false;
+        var (source, target) = group is null ? main.RecentLanguages()
+            : (group.Members[0].Entry.SourceLanguage, group.Members[0].Entry.TargetLanguage);
+        sourceLanguage.Text = source;
+        targetLanguage.Text = target;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
 
-        var languages = TwoColumns(
-            Field("UiSourceLanguage", sourceLanguage),
-            Field("UiTargetLanguage", targetLanguage));
-        var header = new StackPanel
-        {
-            Spacing = 10,
-            Margin = new Thickness(0, 0, 0, 14),
-            Children =
-            {
-                new TextBlock { Text = Title, Classes = { "pageTitle" }, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = group.Title, Classes = { "pageDescription" } },
-                languages,
-                new TextBlock { Text = UiStrings.Get("UiSeriesBatchHint"), Classes = { "pageDescription" } },
-                new WrapPanel { ItemSpacing = 8, Children = { choose } },
-            },
-        };
-        var footer = new StackPanel
+        var form = new StackPanel { Spacing = 16 };
+        if (group is null)
+            form.Children.Add(Field("UiMediaGroupName", seriesName));
+        form.Children.Add(TwoColumns(Field("UiSourceLanguage", sourceLanguage), Field("UiTargetLanguage", targetLanguage)));
+        form.Children.Add(new StackPanel
         {
             Spacing = 8,
-            Margin = new Thickness(0, 12, 0, 0),
-            Children = { new Separator(), status, new WrapPanel { ItemSpacing = 8, Children = { import, close } } },
+            Children =
+            {
+                new TextBlock { Text = UiStrings.Get("UiSeriesBatchHint"), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap },
+                new WrapPanel { ItemSpacing = 8, Children = { choose } },
+            },
+        });
+        form.Children.Add(preview);
+
+        var heading = new TextBlock
+        {
+            Text = title, Classes = { "dialogTitle" }, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 20, 24, 8),
         };
-        var content = new DockPanel { Margin = new Thickness(24) };
-        DockPanel.SetDock(header, Dock.Top);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { close, import } };
+        Grid.SetColumn(actions, 1);
+        var footer = new Border
+        {
+            BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 12, 24, 16),
+            Child = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 16, Children = { status, actions } },
+        };
+        footer.Bind(Border.BorderBrushProperty, footer.GetResourceObservable("LineBrush"));
+        DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
-        content.Children.Add(header);
-        content.Children.Add(footer);
-        var scroll = new ScrollViewer { Content = preview, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        content.Children.Add(scroll);
-        Content = content;
+        Content = new DockPanel
+        {
+            Children =
+            {
+                heading, footer,
+                new ScrollViewer
+                {
+                    Content = form, Padding = new Thickness(24, 8, 24, 24),
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                },
+            },
+        };
         choose.Click += ChooseFilesAsync;
         import.Click += ImportAsync;
         close.Click += (_, _) =>
@@ -85,7 +110,7 @@ internal sealed class SeriesBatchImportWindow : Window
             args.Cancel = choosing || importCancellation is not null;
             importCancellation?.Cancel();
         };
-        Opened += (_, _) => choose.Focus();
+        Opened += (_, _) => (group is null ? (Control)seriesName : choose).Focus();
     }
 
     private async void ChooseFilesAsync(object? sender, RoutedEventArgs e)
@@ -134,6 +159,12 @@ internal sealed class SeriesBatchImportWindow : Window
     {
         if (choosing || importCancellation is not null || !TryGetLanguages(out var source, out var target))
             return;
+        if (group is null && string.IsNullOrWhiteSpace(seriesName.Text))
+        {
+            status.Text = UiStrings.Get("UiNotebookNameRequired");
+            seriesName.Focus();
+            return;
+        }
         var selected = rows.Where(row => row.IsPending).ToArray();
         var items = new List<SeriesBatchItem>(selected.Length);
         foreach (var row in selected)
@@ -156,12 +187,20 @@ internal sealed class SeriesBatchImportWindow : Window
         var finished = 0;
         try
         {
-            await main.ImportSeriesBatchAsync(group, items, source, target, result =>
+            void Report(SeriesBatchResult result)
             {
                 selected[result.Index].Complete(result);
                 if (result.Imported)
                     finished++;
-            }, cancellation.Token);
+            }
+            if (group is not null)
+                await main.ImportSeriesBatchAsync(group, items, source, target, Report, cancellation.Token);
+            else
+            {
+                var (id, name) = main.ResolveSeries(seriesName.Text!);
+                seriesName.Text = name;
+                await main.ImportSeriesBatchAsync(id, name, items, source, target, Report, cancellation.Token);
+            }
             status.Text = string.Format(UiStrings.Get("UiSeriesBatchFinished"), finished, items.Count);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -199,7 +238,7 @@ internal sealed class SeriesBatchImportWindow : Window
 
     private void SetBusy(bool busy)
     {
-        choose.IsEnabled = preview.IsEnabled = sourceLanguage.IsEnabled = targetLanguage.IsEnabled = !busy;
+        choose.IsEnabled = preview.IsEnabled = sourceLanguage.IsEnabled = targetLanguage.IsEnabled = seriesName.IsEnabled = !busy;
         close.Content = UiStrings.Get(importCancellation is null ? "UiClose" : "UiCancel");
         UpdateImportButton();
     }
@@ -211,7 +250,7 @@ internal sealed class SeriesBatchImportWindow : Window
     {
         var label = UiStrings.Get(labelKey);
         AutomationProperties.SetName(input, label);
-        return new StackPanel { Spacing = 6, Children = { new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, input } };
+        return new StackPanel { Spacing = 6, Children = { new TextBlock { Text = label, Classes = { "fieldLabel" }, TextWrapping = TextWrapping.Wrap }, input } };
     }
 
     private static Grid TwoColumns(Control first, Control second)
@@ -232,7 +271,7 @@ internal sealed class SeriesBatchImportWindow : Window
         private readonly ComboBox video;
         private readonly ComboBox original;
         private readonly ComboBox translation;
-        private readonly TextBlock result = new() { TextWrapping = TextWrapping.Wrap, Classes = { "pageDescription" } };
+        private readonly TextBlock result = new() { TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
         private readonly StackPanel fields = new() { Spacing = 8 };
         private bool imported;
 
@@ -253,7 +292,6 @@ internal sealed class SeriesBatchImportWindow : Window
             AutomationProperties.SetLiveSetting(result, AutomationLiveSetting.Polite);
             Control = new Border
             {
-                Padding = new Thickness(14),
                 Classes = { "studySection" },
                 Child = new StackPanel { Spacing = 8, Children = { include, fields, result } },
             };

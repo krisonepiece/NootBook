@@ -1,7 +1,5 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
@@ -16,6 +14,12 @@ public partial class StudyLibraryView : UserControl
 
     /// <summary>Creates the study view.</summary>
     public StudyLibraryView() => InitializeComponent();
+
+    private void OnBackToList(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control control)
+            ListDetailPanel.ShowList(control);
+    }
 
     private async void OnPlayPinned(object? sender, RoutedEventArgs e)
     {
@@ -52,21 +56,8 @@ public partial class StudyLibraryView : UserControl
             await study.RestoreAsync(path);
     }
 
-    internal static Task<bool> ConfirmRestoreAsync(Window owner)
-    {
-        var restore = new Button { Content = UiStrings.Get("UiStudyRestoreBackup") };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var dialog = new Window { Width = 420, SizeToContent = SizeToContent.Height,
-            Title = UiStrings.Get("UiStudyRestoreBackup"), WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel { Margin = new Thickness(18), Spacing = 12, Children =
-            {
-                new TextBlock { Text = UiStrings.Get("UiStudyConfirmRestore"), TextWrapping = TextWrapping.Wrap },
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { cancel, restore } },
-            } },
-        };
-        restore.Click += (_, _) => dialog.Close(true);
-        cancel.Click += (_, _) => dialog.Close(false);
-        dialog.Opened += (_, _) => cancel.Focus();
-        return dialog.ShowDialog<bool>(owner);
-    }
+    // Restoring replaces the current learning records, so the safe choice (cancel) has focus.
+    internal static Task<bool> ConfirmRestoreAsync(Window owner) => DialogShell.ConfirmAsync(owner,
+        UiStrings.Get("UiStudyRestoreBackup"), UiStrings.Get("UiStudyConfirmRestore"), UiStrings.Get("UiStudyRestoreBackup"),
+        focusCancel: true);
 }

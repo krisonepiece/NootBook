@@ -21,7 +21,9 @@ public partial class NewNotebookView : UserControl
     {
         InitializeComponent();
         MaterialDrop.AddHandler(DragDrop.DragOverEvent, OnMaterialDragOver);
+        MaterialDrop.AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropZone.Classes.Remove("dragOver"));
         MaterialDrop.AddHandler(DragDrop.DropEvent, OnMaterialDrop);
+        SizeChanged += (_, _) => ApplyBreakpoints();
         MediaDetailsForm.DetailsChanged += (_, _) => UpdateMediaDetails(showErrors: false);
     }
 
@@ -47,6 +49,8 @@ public partial class NewNotebookView : UserControl
             mediaPromptOwner.PropertyChanged += OnNotebookMetadataChanged;
             MediaDetailsForm.Initialize(mediaPromptOwner.Kind, mediaPromptOwner.MediaDetails, mediaPromptOwner.MediaGroups);
             UpdateTitleLabel(mediaPromptOwner);
+            // Design §7: a disclosure that already holds a value starts open so nothing looks lost.
+            StorageExpander.IsExpanded = !string.IsNullOrWhiteSpace(mediaPromptOwner.WorkDirectory);
         }
     }
 
@@ -61,8 +65,40 @@ public partial class NewNotebookView : UserControl
 
     private void UpdateTitleLabel(NewNotebookViewModel model)
     {
-        NotebookTitleLabel.Text = NotebookMediaDetailsFields.TitleLabel(model.IsAddingSource ? MediaKind.Video : model.Kind);
-        AutomationProperties.SetName(NotebookTitle, NotebookTitleLabel.Text);
+        var label = NotebookMediaDetailsFields.TitleLabel(model.IsAddingSource ? MediaKind.Video : model.Kind);
+        NotebookMediaDetailsFields.SetRequiredLabel(NotebookTitleLabel, label);
+        AutomationProperties.SetName(NotebookTitle, NotebookMediaDetailsFields.WithoutRequiredMark(label));
+    }
+
+    /// <summary>Design §5.3: two columns stack at ≤960px window width; two-column fields go single at ≤640px.</summary>
+    private void ApplyBreakpoints()
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var width = top.Bounds.Width;
+        var stacked = width <= 960;
+        Columns.ColumnDefinitions = new ColumnDefinitions(stacked ? "*" : "1.1*,*");
+        Columns.RowDefinitions = new RowDefinitions(stacked ? "Auto,Auto" : "Auto");
+        Grid.SetColumn(DetailsColumn, stacked ? 0 : 1);
+        Grid.SetRow(DetailsColumn, stacked ? 1 : 0);
+
+        var single = width <= 640;
+        BasicsGrid.ColumnDefinitions = new ColumnDefinitions(single ? "*" : "*,*");
+        BasicsGrid.RowDefinitions = new RowDefinitions(single ? "Auto,Auto,Auto,Auto" : "Auto,Auto");
+        Place(KindField, 0, 0);
+        Place(CategoryField, 0, 1);
+        Place(SourceLanguageField, 1, 0);
+        Place(TargetLanguageField, 1, 1);
+        Grid.SetColumnSpan(AfterBuildOptions, single ? 2 : 1);
+        Grid.SetColumn(FooterActions, single ? 0 : 1);
+        Grid.SetRow(FooterActions, single ? 1 : 0);
+        Grid.SetColumnSpan(FooterActions, single ? 2 : 1);
+
+        void Place(Control field, int row, int column)
+        {
+            Grid.SetRow(field, single ? row * 2 + column : row);
+            Grid.SetColumn(field, single ? 0 : column);
+        }
     }
 
     private bool UpdateMediaDetails(bool showErrors)
@@ -113,12 +149,14 @@ public partial class NewNotebookView : UserControl
     {
         e.DragEffects = ViewModel is { IsBusy: false } && e.DataTransfer.Contains(DataFormat.File)
             ? DragDropEffects.Copy : DragDropEffects.None;
+        DropZone.Classes.Set("dragOver", e.DragEffects == DragDropEffects.Copy);
         e.Handled = true;
     }
 
     private void OnMaterialDrop(object? sender, DragEventArgs e)
     {
         OnMaterialDragOver(sender, e);
+        DropZone.Classes.Remove("dragOver");
         if (e.DragEffects == DragDropEffects.Copy)
             ApplyMaterials((e.DataTransfer.TryGetFiles() ?? []).Select(file => file.TryGetLocalPath()).OfType<string>().ToArray());
     }
@@ -159,9 +197,17 @@ public partial class NewNotebookView : UserControl
                 AddChoice("UiMaterialPickTranslation", pairing.Translations, selected => vm.TargetPath = selected);
         }
         MaterialChoices.IsVisible = MaterialChoices.Children.Count > 0;
-        MaterialFeedback.Text = pairing.Unsupported.Length > 0
+        ShowMaterialFeedback(pairing.Unsupported.Length > 0
             ? string.Format(UiStrings.Get("UiMaterialUnsupported"), string.Join(", ", pairing.Unsupported.Select(Path.GetFileName)))
-            : UiStrings.Get(paths.Length > 0 ? "UiMaterialReviewPairing" : "UiMaterialNoFiles");
+            : UiStrings.Get(paths.Length > 0 ? "UiMaterialReviewPairing" : "UiMaterialNoFiles"),
+            warning: pairing.Unsupported.Length > 0 || paths.Length == 0);
+    }
+
+    private void ShowMaterialFeedback(string text, bool warning)
+    {
+        MaterialFeedback.Text = text;
+        MaterialFeedback.Bind(TextBlock.ForegroundProperty,
+            MaterialFeedback.GetResourceObservable(warning ? "WarnBrush" : "SecondaryTextBrush"));
         MaterialFeedback.IsVisible = true;
     }
 
@@ -189,13 +235,14 @@ public partial class NewNotebookView : UserControl
 
     private void OnSwapSubtitles(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is not { IsBusy: false, HasGeneratedOriginal: false } vm)
+        if (ViewModel is not { IsBusy: false, CanSwapSubtitles: true } vm)
             return;
         var originalTrack = vm.SourceTrack;
         var translationTrack = vm.TargetTrack;
         (vm.SourcePath, vm.TargetPath) = (vm.TargetPath, vm.SourcePath);
         (vm.SourceTrack, vm.TargetTrack) = (translationTrack, originalTrack);
         (vm.SourceOffsetMs, vm.TargetOffsetMs) = (vm.TargetOffsetMs, vm.SourceOffsetMs);
+        ToastService.Show(UiStrings.Get("UiMaterialSwapped"));
     }
 
     private async void OnGenerateSubtitles(object? sender, RoutedEventArgs e)
@@ -212,7 +259,21 @@ public partial class NewNotebookView : UserControl
         catch (Exception exception) { vm.ReportMaterialError(exception); }
     }
 
-    private void OnClearGeneratedSubtitles(object? sender, RoutedEventArgs e) => ViewModel?.ClearGeneratedOriginal();
+    private void OnClearOriginal(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { IsBusy: false } vm)
+            return;
+        vm.ClearGeneratedOriginal();
+        vm.SourcePath = null;
+        vm.SourceTrack = null;
+        vm.SourceOffsetMs = 0;
+    }
+
+    private void OnClearVideo(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { IsBusy: false } vm)
+            vm.VideoPath = null;
+    }
 
     private void OnClearTranslation(object? sender, RoutedEventArgs e)
     {
@@ -231,8 +292,7 @@ public partial class NewNotebookView : UserControl
             return;
         if (!File.Exists(path))
         {
-            MaterialFeedback.Text = UiStrings.Get("UiNewMediaMissing");
-            MaterialFeedback.IsVisible = true;
+            ShowMaterialFeedback(UiStrings.Get("UiNewMediaMissing"), warning: true);
             return;
         }
         readingTracks = true;
@@ -245,7 +305,7 @@ public partial class NewNotebookView : UserControl
             if (ViewModel != vm || vm.VideoPath != path || vm.IsBusy)
                 return;
             var original = Equals(button.Tag, "original");
-            if (await PickTrackAsync(owner, tracks, original) is { } track && ViewModel == vm && vm.VideoPath == path)
+            if (await PickTrackAsync(owner, tracks, original, path) is { } track && ViewModel == vm && vm.VideoPath == path)
                 vm.SelectTrack(original, track);
         }
         catch (Exception exception) { vm.ReportMaterialError(exception); }
@@ -258,33 +318,54 @@ public partial class NewNotebookView : UserControl
     }
 
     private static Task<Infrastructure.Media.EmbeddedSubtitleTrack?> PickTrackAsync(Window owner,
-        IReadOnlyList<Infrastructure.Media.EmbeddedSubtitleTrack> tracks, bool original)
+        IReadOnlyList<Infrastructure.Media.EmbeddedSubtitleTrack> tracks, bool original, string videoPath)
     {
-        var content = new StackPanel { Spacing = 8, Margin = new Avalonia.Thickness(16) };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var dialog = new Window
-        {
-            Title = UiStrings.Get(original ? "UiMaterialEmbeddedOriginal" : "UiMaterialEmbeddedTranslation"),
-            Width = 460, SizeToContent = SizeToContent.Height, MaxHeight = 520, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = content },
-        };
+        var content = new StackPanel { Spacing = 8 };
+        var cancel = DialogShell.Cancel();
+        var dialog = DialogShell.Create(UiStrings.Get(original ? "UiMaterialEmbeddedOriginal" : "UiMaterialEmbeddedTranslation"),
+            content, [cancel]);
+        if (tracks.Count > 0)
+            content.Children.Add(new TextBlock
+            {
+                Text = string.Format(UiStrings.Get("UiMaterialPickTrackHelp"), Path.GetFileName(videoPath)),
+                Classes = { "muted" }, Margin = new Avalonia.Thickness(0, 0, 0, 4),
+            });
         if (tracks.Count == 0)
-            content.Children.Add(new TextBlock { Text = UiStrings.Get("UiMaterialNoTracks") });
+            content.Children.Add(new TextBlock { Text = UiStrings.Get("UiMaterialNoTracks"), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         Button? firstTrack = null;
         foreach (var track in tracks)
         {
             var label = NewNotebookViewModel.TrackLabel(track);
-            if (!track.IsText)
+            var detail = new TextBlock
             {
-                content.Children.Add(new TextBlock { Text = string.Format(UiStrings.Get("UiMaterialUnsupportedTrack"), label), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-                continue;
+                Text = track.IsText ? track.Codec : string.Format(UiStrings.Get("UiMaterialUnsupportedTrack"), label),
+                Classes = { "cardHint" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            };
+            var row = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
+                Children = { new StackPanel { Spacing = 2, Children = { new TextBlock { Text = label, FontWeight = Avalonia.Media.FontWeight.SemiBold }, detail } } },
+            };
+            if (track.IsText && owner.TryFindResource("IconChevronRight", out var chevron) && chevron is Avalonia.Media.Geometry geometry)
+            {
+                var icon = new PathIcon { Data = geometry, Width = 16, Height = 16, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+                Grid.SetColumn(icon, 1);
+                row.Children.Add(icon);
             }
-            var button = new Button { Content = label };
+            var button = new Button
+            {
+                Content = row, IsEnabled = track.IsText, Classes = { "trackChoice" },
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                MinHeight = 52, Padding = new Avalonia.Thickness(16, 10),
+            };
+            AutomationProperties.SetName(button, label);
+            AutomationProperties.SetHelpText(button, detail.Text);
             button.Click += (_, _) => dialog.Close(track);
             content.Children.Add(button);
-            firstTrack ??= button;
+            if (track.IsText)
+                firstTrack ??= button;
         }
-        content.Children.Add(cancel);
         cancel.Click += (_, _) => dialog.Close();
         dialog.Opened += (_, _) => (firstTrack ?? cancel).Focus();
         return dialog.ShowDialog<Infrastructure.Media.EmbeddedSubtitleTrack?>(owner);

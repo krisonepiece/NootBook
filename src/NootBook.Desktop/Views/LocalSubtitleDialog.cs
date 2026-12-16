@@ -10,8 +10,10 @@ using NootBook.Infrastructure.Media;
 
 namespace NootBook.Desktop.Views;
 
-internal sealed class LocalSubtitleDialog : Window
+/// <summary>「產生字幕」 dialog (DialogShell, wide): transcribes a video locally, then lets the user fix cues before accepting.</summary>
+internal sealed class LocalSubtitleDialog
 {
+    private readonly Window window;
     private readonly ListBox cues = new()
     {
         [AutomationProperties.NameProperty] = UiStrings.Get("UiSubtitles"),
@@ -35,8 +37,8 @@ internal sealed class LocalSubtitleDialog : Window
         [AutomationProperties.LiveSettingProperty] = AutomationLiveSetting.Polite,
     };
     private readonly ProgressBar progress = new() { IsVisible = false, Maximum = 1 };
-    private readonly Button retry = new() { Content = UiStrings.Get("UiSubtitleGenerationRetry"), IsVisible = false };
-    private readonly Button use = new() { Classes = { "accent" }, IsEnabled = false };
+    private readonly Button retry = DialogShell.Secondary(UiStrings.Get("UiSubtitleGenerationRetry"));
+    private readonly Button use;
     private readonly Grid preview;
     private readonly TaskCompletionSource<string?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task generation = Task.CompletedTask;
@@ -45,20 +47,15 @@ internal sealed class LocalSubtitleDialog : Window
 
     private LocalSubtitleDialog(string acceptLabel)
     {
-        Title = UiStrings.Get("UiGenerateSubtitles");
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = 720;
-        Height = 500;
-        MinWidth = 520;
-        MinHeight = 375;
-        use.Content = UiStrings.Get(acceptLabel);
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        cancel.Click += (_, _) => Close();
+        retry.IsVisible = false;
+        use = DialogShell.Primary(UiStrings.Get(acceptLabel));
+        use.IsEnabled = false;
+        var cancel = DialogShell.Cancel();
         use.Click += (_, _) => AcceptPreview();
 
         var editor = new StackPanel
         {
-            Spacing = 10,
+            Spacing = 16,
             Children =
             {
                 Field("UiSubtitleCueStart", nameof(EditableSubtitleCue.Start)),
@@ -76,25 +73,25 @@ internal sealed class LocalSubtitleDialog : Window
         preview = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,*"),
-            ColumnSpacing = 12,
+            ColumnSpacing = 24,
+            Height = 340,
+            Margin = new Thickness(0, 8, 0, 0),
             IsVisible = false,
             Children = { cues, editorScroll },
         };
-        var header = new StackPanel
+        var body = new StackPanel
         {
-            Spacing = 6, Margin = new Thickness(0, 0, 0, 12),
+            Spacing = 8,
             Children =
             {
                 new TextBlock { Text = UiStrings.Get("UiSubtitleLocalScope"), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap },
                 status,
                 progress,
+                preview,
             },
         };
-        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { cancel, retry, use } };
-        DockPanel.SetDock(header, Dock.Top);
-        DockPanel.SetDock(actions, Dock.Bottom);
-        actions.Margin = new Thickness(0, 12, 0, 0);
-        Content = new DockPanel { Margin = new Thickness(20), Children = { header, actions, preview } };
+        window = DialogShell.Create(UiStrings.Get("UiGenerateSubtitles"), body, [cancel, retry, use], wide: true);
+        cancel.Click += (_, _) => window.Close();
     }
 
     internal static async Task<string?> ShowAsync(Window owner, string videoPath, string? language,
@@ -104,22 +101,22 @@ internal sealed class LocalSubtitleDialog : Window
         var dialog = new LocalSubtitleDialog(allowOwnerInteraction ? "UiImportSubtitlesAction" : "UiSubtitleUsePreview");
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         void Begin() => dialog.generation = dialog.GenerateAsync(videoPath, language, lifetime.Token);
-        dialog.Opened += (_, _) => Begin();
+        dialog.window.Opened += (_, _) => Begin();
         dialog.retry.Click += (_, _) => Begin();
-        dialog.Closed += (_, _) =>
+        dialog.window.Closed += (_, _) =>
         {
             lifetime.Cancel();
             dialog.completion.TrySetResult(dialog.accepted);
         };
         using var cancelWithOwner = cancellationToken.Register(() => Dispatcher.UIThread.Post(() =>
         {
-            if (dialog.IsVisible)
-                dialog.Close();
+            if (dialog.window.IsVisible)
+                dialog.window.Close();
         }));
         if (allowOwnerInteraction)
-            dialog.Show(owner);
+            dialog.window.Show(owner);
         else
-            await dialog.ShowDialog(owner);
+            await dialog.window.ShowDialog(owner);
 
         var accepted = await dialog.completion.Task;
         await dialog.generation;
@@ -140,7 +137,7 @@ internal sealed class LocalSubtitleDialog : Window
                 retry.IsVisible = true;
                 return;
             }
-            if (!await MediaRuntimeView.EnsureAudioExtractionAsync(this))
+            if (!await MediaRuntimeView.EnsureAudioExtractionAsync(window))
             {
                 if (!token.IsCancellationRequested)
                     retry.IsVisible = true;
@@ -207,7 +204,7 @@ internal sealed class LocalSubtitleDialog : Window
             srt[index] = block;
         }
         accepted = string.Join("\n\n", srt);
-        Close();
+        window.Close();
     }
 
     private static StackPanel Field(string label, string property, bool multiline = false)
@@ -225,6 +222,6 @@ internal sealed class LocalSubtitleDialog : Window
                 UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
             },
         };
-        return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = name }, input } };
+        return new StackPanel { Spacing = 6, Children = { new TextBlock { Text = name, Classes = { "fieldLabel" } }, input } };
     }
 }

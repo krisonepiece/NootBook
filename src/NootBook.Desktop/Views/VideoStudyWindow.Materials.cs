@@ -1,6 +1,5 @@
 using NootBook.Application.Media;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -25,11 +24,14 @@ internal partial class VideoStudyWindow
             return;
         var hasLink = openVideo is not null || LocalVideoLinks.Find(notebookId, source.Id) is not null ||
             !string.IsNullOrEmpty(source.Media?.Sha256) || hasBuildPath;
-        var label = UiStrings.Get(hasLink ? "UiVideoRelink" : "UiVideoChoose");
-        OpenVideoIcon.Data = (Geometry?)this.FindResource(hasLink ? "IconVideoRelink" : "IconFolderOpen");
-        AutomationProperties.SetName(OpenVideo, label);
-        ToolTip.SetTip(OpenVideo, label);
+        hasVideoLink = hasLink;
+        ChooseVideo.Content = UiStrings.Get(hasLink ? "UiVideoRelink" : "UiVideoChoose");
+        UpdateChooseVideoButton();
     }
+
+    /// <summary>Without a playing video, the header offers choosing (or relinking) it; otherwise it lives in ⋯.</summary>
+    private void UpdateChooseVideoButton() =>
+        ChooseVideo.IsVisible = player is null && !OpenVideoSettings.IsVisible && Sources.SelectedItem is VideoSource;
 
     private async Task ChooseVideoAsync(CancellationToken token)
     {
@@ -80,26 +82,22 @@ internal partial class VideoStudyWindow
 
     private Task<bool?> ConfirmRelinkAsync(string original, string candidate, bool same, bool unverifiable)
     {
-        var confirm = new Button { Content = UiStrings.Get(same || unverifiable ? "UiVideoRelink" : "UiVideoRelinkUseAnyway") };
-        var chooseAgain = new Button { Content = UiStrings.Get("UiVideoRelinkChooseAgain"), IsVisible = !same && !unverifiable };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var content = new StackPanel { Margin = new Thickness(20), Spacing = 10 };
+        var confirm = DialogShell.Primary(UiStrings.Get(same || unverifiable ? "UiVideoRelink" : "UiVideoRelinkUseAnyway"));
+        var chooseAgain = DialogShell.Secondary(UiStrings.Get("UiVideoRelinkChooseAgain"));
+        chooseAgain.IsVisible = !same && !unverifiable;
+        var cancel = DialogShell.Cancel();
+        var content = new StackPanel { Spacing = 4 };
         foreach (var (label, path) in new[] { ("UiVideoRelinkOriginal", original), ("UiVideoRelinkCandidate", candidate) })
         {
-            content.Children.Add(new TextBlock { Text = UiStrings.Get(label), FontWeight = FontWeight.SemiBold });
-            content.Children.Add(new SelectableTextBlock { Text = path, TextWrapping = TextWrapping.Wrap });
+            content.Children.Add(new TextBlock { Text = UiStrings.Get(label), Classes = { "fieldLabel" } });
+            content.Children.Add(new SelectableTextBlock { Text = path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         }
         content.Children.Add(new TextBlock
         {
             Text = UiStrings.Get(same ? "UiVideoRelinkMatch" : unverifiable ? "UiVideoRelinkUnverified" : "UiVideoRelinkMismatch"),
             TextWrapping = TextWrapping.Wrap,
         });
-        content.Children.Add(new WrapPanel { ItemSpacing = 8, Children = { cancel, chooseAgain, confirm } });
-        var dialog = new Window
-        {
-            Title = UiStrings.Get("UiVideoRelink"), Width = 520, MaxHeight = 560, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = content },
-        };
+        var dialog = DialogShell.Create(UiStrings.Get("UiVideoRelink"), content, [cancel, chooseAgain, confirm]);
         cancel.Click += (_, _) => dialog.Close();
         confirm.Click += (_, _) => dialog.Close(true);
         chooseAgain.Click += (_, _) => dialog.Close(false);
@@ -109,13 +107,13 @@ internal partial class VideoStudyWindow
 
     private async void OnSubtitleLoop(object? sender, RoutedEventArgs e)
     {
-        if (player is null || IsRecordingLine)
-            return;
         if (pickingSubtitleLoop || lastLoopCue is not null)
         {
             await RunPlaybackActionAsync(ClearRangeAsync);
             return;
         }
+        if (player is null || IsRecordingLine)
+            return;
         StopComparison();
         await RunPlaybackActionAsync(async (current, token) =>
         {
@@ -181,6 +179,9 @@ internal partial class VideoStudyWindow
             pickingSubtitleLoop = false;
             lastLoopCue = selected;
             loopCueIds = timeline[first..(last + 1)].Select(line => line.Dialogue.Id).ToHashSet();
+            foreach (var line in timeline[first..(last + 1)])
+                practicedLines.Add(line.Dialogue.Id);
+            UpdatePracticedProgress();
             RefreshTranscript();
             SelectLine(firstId);
             UpdateSubtitleLoopActions();
@@ -208,21 +209,25 @@ internal partial class VideoStudyWindow
         SubtitleLoop.IsEnabled = player is not null && !IsRecordingLine && !videoActionInProgress && timeline.Length > 1;
         SetToolLabel(SubtitleLoop, UiStrings.Get(pickingSubtitleLoop ? "UiVideoCancelLoopPick" : lastLoopCue is not null ? "UiVideoExitLoop" : "UiVideoMultiLoop"),
             pickingSubtitleLoop || lastLoopCue is not null);
+        // The banner above the list explains each step while picking, then shows the looping range.
+        LoopBanner.IsVisible = pickingSubtitleLoop || lastLoopCue is not null;
         ChooseLoopCue.IsVisible = pickingSubtitleLoop;
         ChooseLoopCue.IsEnabled = Transcript.SelectedItem is VideoDialogue && !IsRecordingLine;
         if (pickingSubtitleLoop)
         {
             ChooseLoopCue.Content = UiStrings.Get(firstLoopCue is null ? "UiVideoSetFirstCue" : "UiVideoSetLastCue");
-            SetRangeStatus(UiStrings.Get(firstLoopCue is null ? "UiVideoPickFirstCue" : "UiVideoPickLastCue"));
+            LoopBannerText.Text = UiStrings.Get(firstLoopCue is null ? "UiVideoPickFirstCue" : "UiVideoPickLastCue");
         }
+        else if (lastLoopCue is not null && rangeStart is { } start && rangeEnd is { } end)
+            LoopBannerText.Text = string.Format(UiStrings.Get("UiVideoLooping"),
+                VideoDialogue.FormatTimestamp(TimeSpan.FromSeconds(start)), VideoDialogue.FormatTimestamp(TimeSpan.FromSeconds(end)));
     }
 
     private string? LoopCueLabel(VideoDialogue line)
     {
         var id = line.Dialogue.Id;
         return firstLoopCue?.Dialogue.Id == id ? UiStrings.Get("UiVideoLoopFirst") :
-            lastLoopCue?.Dialogue.Id == id ? UiStrings.Get("UiVideoLoopLast") :
-            loopCueIds.Contains(id) ? UiStrings.Get("UiVideoLoopWithin") : null;
+            lastLoopCue?.Dialogue.Id == id ? UiStrings.Get("UiVideoLoopLast") : null;
     }
 
     private void OnLoopTrackSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateLoopTrack();

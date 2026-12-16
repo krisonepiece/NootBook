@@ -18,11 +18,11 @@ internal static class SubtitleBatchEditDialog
 
     internal static async Task ShowAsync(Window owner, NotebookViewModel notebook, bool cleanup)
     {
-        var content = new StackPanel { Spacing = 12, Margin = new Thickness(20, 16) };
+        var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
         {
             Text = UiStrings.Get(cleanup ? "UiSubtitleCleanupHelp" : "UiSubtitleReplaceHelp"),
-            TextWrapping = TextWrapping.Wrap, Classes = { "pageDescription" },
+            TextWrapping = TextWrapping.Wrap, Classes = { "muted" },
         });
 
         Func<string, string> transform;
@@ -86,12 +86,9 @@ internal static class SubtitleBatchEditDialog
         content.Children.Add(summary);
         content.Children.Add(preview);
 
-        var apply = new Button { Classes = { "accent" }, IsEnabled = false };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        footer.Children.Add(cancel);
-        footer.Children.Add(apply);
-        content.Children.Add(footer);
+        var apply = DialogShell.Primary("");
+        apply.IsEnabled = false;
+        var cancel = DialogShell.Cancel();
 
         IReadOnlyList<SubtitleTextChange> pending = [];
         void Refresh()
@@ -112,13 +109,7 @@ internal static class SubtitleBatchEditDialog
         changed.Add(Refresh);
         Refresh();
 
-        var dialog = new Window
-        {
-            Title = UiStrings.Get(cleanup ? "UiSubtitleCleanup" : "UiSubtitleReplace"),
-            Width = 620, SizeToContent = SizeToContent.Height, MaxHeight = 760,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = content },
-        };
+        var dialog = DialogShell.Create(UiStrings.Get(cleanup ? "UiSubtitleCleanup" : "UiSubtitleReplace"), content, [cancel, apply]);
         cancel.Click += (_, _) => dialog.Close();
         apply.Click += async (_, _) =>
         {

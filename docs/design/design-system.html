@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NootBook 設計規範</title>
+<style>
+/* ============ Tokens（與 prototype/index.html 相同） ============ */
+:root{
+  --font:"Segoe UI Variable Text","Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;
+  --font-display:"Segoe UI Variable Display","Segoe UI","Microsoft JhengHei UI","PingFang TC",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Consolas",ui-monospace,monospace;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --r-sm:6px;--r:8px;--r-lg:12px;
+  --fs-xs:12px;--fs-sm:13px;--fs:14px;--fs-md:16px;--fs-lg:20px;--fs-xl:26px;--fs-2xl:32px;
+  --dur-fast:150ms;--dur:220ms;--ease-out:cubic-bezier(.2,.7,.2,1);--ease-in:cubic-bezier(.5,0,.8,.4);
+  --accent:#C0392B;--accent-hover:#A93226;--on-accent:#FFFFFF;
+}
+:root[data-theme="dark"]{
+  --bg:#121214;--rail:#17171A;--surface:#1C1C20;--surface-2:#25252A;--surface-3:#2F2F35;
+  --line:#2E2E34;--line-strong:#45454D;--text:#EDEDEF;--text-2:#A9A9B2;--text-3:#83838C;
+  --accent-text:#FF7A6B;--accent-soft:rgba(192,57,43,.20);--accent-line:rgba(255,122,107,.55);
+  --hit:#E8B04A;--hit-soft:rgba(232,176,74,.16);--loop:#5BA8E8;--loop-soft:rgba(91,168,232,.14);
+  --ok:#5CC98A;--warn:#E8B04A;--danger:#FF7A6B;--shadow:0 12px 40px rgba(0,0,0,.45);color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#F4F4F5;--rail:#ECECEE;--surface:#FFFFFF;--surface-2:#F1F1F3;--surface-3:#E6E6E9;
+  --line:#E0E0E4;--line-strong:#C4C4CB;--text:#18181B;--text-2:#55555E;--text-3:#6E6E77;
+  --accent-text:#A93226;--accent-soft:rgba(192,57,43,.10);--accent-line:rgba(169,50,38,.45);
+  --hit:#8A5A00;--hit-soft:rgba(232,176,74,.22);--loop:#1F6FB2;--loop-soft:rgba(31,111,178,.10);
+  --ok:#1E7A46;--warn:#8A5A00;--danger:#B42318;--shadow:0 12px 40px rgba(20,20,30,.16);color-scheme:light;
+}
+
+/* ============ Base ============ */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;font-family:var(--font);font-size:var(--fs);line-height:1.6;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{margin:0;font-family:var(--font-display);font-weight:650;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--accent-text)}
+code,kbd{font-family:var(--mono);font-size:.92em}
+code{background:var(--surface-2);border-radius:4px;padding:1px 5px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px;border-radius:var(--r-sm)}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.muted{color:var(--text-2)}
+.faint{color:var(--text-3)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.od-icon{display:inline-block;width:var(--i,1em);height:var(--i,1em);flex:none}
+.skip{position:absolute;left:-999px;top:8px;z-index:100;background:var(--text);color:var(--bg);padding:8px 12px;border-radius:var(--r)}
+.skip:focus{left:8px}
+
+/* ============ Document layout ============ */
+.wrap{max-width:1200px;margin:0 auto;padding:0 var(--s6)}
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--rail) 92%,transparent);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--line)}
+.topbar .wrap{display:flex;align-items:center;gap:var(--s4);height:56px}
+.brand{display:flex;align-items:center;gap:var(--s2);font-family:var(--font-display);font-weight:700;font-size:17px;color:var(--text);text-decoration:none}
+.brand svg{width:26px;height:26px}
+.topnav{display:flex;gap:2px;margin-left:var(--s4)}
+.topnav a{display:inline-flex;align-items:center;height:32px;padding:0 var(--s3);border-radius:var(--r);color:var(--text-2);text-decoration:none;font-weight:550;font-size:var(--fs-sm)}
+.topnav a[aria-current="page"]{background:var(--surface-2);color:var(--text)}
+@media (hover:hover){.topnav a:hover{background:var(--surface-2);color:var(--text)}}
+.topbar .theme{margin-left:auto}
+.doc-head{border-bottom:1px solid var(--line);padding:var(--s7) 0 var(--s6)}
+.doc-head .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:var(--s6);align-items:end}
+.eyebrow{font-family:var(--mono);font-size:var(--fs-xs);letter-spacing:.12em;color:var(--accent-text)}
+.doc-head h1{font-size:44px;line-height:1.1;margin-top:var(--s2)}
+.doc-head p{color:var(--text-2);font-size:var(--fs-md)}
+.doc-head .ver{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-3);margin-top:var(--s2)}
+.doc{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s7);padding-top:var(--s5);padding-bottom:96px}
+.toc{position:sticky;top:80px;align-self:start}
+.toc p{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--text-3);margin-bottom:var(--s2)}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px;counter-reset:t}
+.toc li{counter-increment:t}
+.toc a{display:flex;gap:var(--s2);align-items:center;min-height:34px;padding:0 var(--s3);border-radius:var(--r);color:var(--text-2);text-decoration:none;font-size:var(--fs-sm);position:relative}
+.toc a::before{content:counter(t,decimal-leading-zero);font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.toc a[aria-current="true"]{background:var(--surface-2);color:var(--text);font-weight:600}
+.toc a[aria-current="true"]::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent)}
+@media (hover:hover){.toc a:hover{background:var(--surface-2);color:var(--text)}}
+article{min-width:0}
+.sec{padding:var(--s6) 0 var(--s7);border-bottom:1px solid var(--line)}
+.sec:first-child{padding-top:0}
+.sec-no{font-family:var(--mono);font-size:var(--fs-xs);letter-spacing:.12em;color:var(--accent-text)}
+.sec h2{font-size:30px;margin:var(--s1) 0 var(--s3)}
+.sec h3{font-size:var(--fs-lg);margin:var(--s6) 0 var(--s3)}
+.sec>p,.sec .lede{max-width:720px;color:var(--text-2);font-size:var(--fs-md);margin-bottom:var(--s3)}
+.sec>p b{color:var(--text)}
+.rules{margin:var(--s4) 0 0;padding-left:1.3em;display:grid;gap:var(--s2);max-width:760px}
+.rules li::marker{color:var(--text-3);font-family:var(--mono)}
+.rules b{font-weight:650}
+@media (max-width:1024px){
+  .doc{grid-template-columns:minmax(0,1fr);gap:0}
+  .toc{position:sticky;top:56px;z-index:10;background:var(--bg);margin:0 calc(var(--s6) * -1);padding:var(--s2) var(--s6);border-bottom:1px solid var(--line)}
+  .toc p{display:none}
+  .toc ol{display:flex;overflow-x:auto;scrollbar-width:none}
+  .toc a{white-space:nowrap}
+  .doc-head .wrap{grid-template-columns:minmax(0,1fr)}
+  html{scroll-padding-top:120px}
+}
+@media (max-width:640px){.wrap{padding:0 var(--s4)}.toc{margin:0 calc(var(--s4) * -1);padding:var(--s2) var(--s4)}.doc-head h1{font-size:34px}.topnav{display:none}}
+
+/* panels & tables */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s5)}
+.demo{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.demo-body{padding:var(--s5);display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center}
+.demo-cap{display:flex;gap:var(--s3);align-items:baseline;justify-content:space-between;padding:var(--s3) var(--s5);border-top:1px solid var(--line);background:var(--surface-2);font-size:var(--fs-sm);color:var(--text-2);flex-wrap:wrap}
+.demo-cap b{color:var(--text);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-lg)}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+caption{text-align:left;padding:var(--s3) var(--s4);color:var(--text-2);font-size:var(--fs-xs);border-bottom:1px solid var(--line)}
+th,td{padding:10px var(--s4);text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--text-2);background:var(--surface);white-space:nowrap}
+td{background:var(--bg)}
+.dodont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);margin-top:var(--s4)}
+@media (max-width:760px){.dodont{grid-template-columns:minmax(0,1fr)}}
+.dd{border-radius:var(--r-lg);padding:var(--s4) var(--s5);border:1px solid var(--line);background:var(--surface)}
+.dd h4{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-md);margin-bottom:var(--s2)}
+.dd.do h4{color:var(--ok)}
+.dd.dont h4{color:var(--danger)}
+.dd ul{margin:0;padding-left:1.2em;display:grid;gap:4px;color:var(--text-2)}
+.principles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);counter-reset:p;margin-top:var(--s4)}
+@media (max-width:760px){.principles{grid-template-columns:minmax(0,1fr)}}
+.principles li{list-style:none;counter-increment:p;padding:var(--s4) var(--s5);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+.principles li::before{content:counter(p,decimal-leading-zero);font-family:var(--mono);font-size:var(--fs-xs);color:var(--accent-text);display:block;margin-bottom:4px}
+.principles b{display:block;font-size:var(--fs-md);margin-bottom:2px}
+.principles span{color:var(--text-2)}
+
+/* swatches */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--s3)}
+.sw{display:grid;grid-template-columns:64px minmax(0,1fr);gap:var(--s3);align-items:start;text-align:left;padding:var(--s3);border-radius:var(--r-lg);border:1px solid var(--line);background:var(--surface);color:var(--text)}
+@media (hover:hover){.sw:hover{border-color:var(--line-strong)}}
+.sw .chip{width:64px;height:64px;border-radius:var(--r);border:1px solid var(--line-strong);display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:20px}
+.sw .info{display:grid;gap:1px;min-width:0}
+.sw .info b{font-weight:650}
+.sw .info code{background:none;padding:0;color:var(--text-2);font-size:var(--fs-xs)}
+.sw .info .use{font-size:var(--fs-xs);color:var(--text-2)}
+.sw .cr{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:11px;color:var(--text-2);font-family:var(--mono)}
+.sw .cr span{display:inline-flex;align-items:center;gap:3px}
+.sw .cr .no{color:var(--danger);font-weight:700}
+.sw .cr .od-icon{--i:12px}
+.soft-row{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3)}
+.soft{display:flex;align-items:center;gap:var(--s2);padding:6px var(--s3);border-radius:var(--r);font-size:var(--fs-sm)}
+.picker{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:center}
+.picker .preview{display:inline-flex;align-items:center;gap:var(--s2);height:36px;padding:0 var(--s4);border-radius:var(--r);color:#fff;font-weight:550}
+
+/* type specimen */
+.spec{display:grid;grid-template-columns:180px minmax(0,1fr);gap:var(--s4);align-items:baseline;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.spec:first-child{border-top:0;padding-top:0}
+.spec .k{display:grid;gap:2px}
+.spec .k b{font-weight:600}
+.spec .k span{font-family:var(--mono);font-size:11px;color:var(--text-3)}
+@media (max-width:640px){.spec{grid-template-columns:minmax(0,1fr)}}
+
+/* space / radius / shadow */
+.ruler{display:grid;gap:var(--s2)}
+.ruler div{display:grid;grid-template-columns:56px auto minmax(0,1fr);gap:var(--s3);align-items:center}
+.ruler span{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-2)}
+.ruler i{display:block;height:12px;background:var(--accent);border-radius:2px;opacity:.85}
+.ruler small{color:var(--text-2);font-size:var(--fs-xs)}
+.tiles{display:flex;flex-wrap:wrap;gap:var(--s4)}
+.tile{width:150px;display:grid;gap:var(--s2);font-size:var(--fs-sm)}
+.tile .box{height:80px;background:var(--surface-2);border:1px solid var(--line-strong)}
+.tile small{color:var(--text-2);font-size:var(--fs-xs)}
+.shell{display:grid;grid-template-rows:14px 1fr;height:220px;border:1px solid var(--line-strong);border-radius:var(--r);overflow:hidden;font-size:11px;color:var(--text-2)}
+.shell .tb{background:var(--rail);border-bottom:1px solid var(--line)}
+.shell .bd{display:grid;grid-template-columns:72px 1fr}
+.shell .rl{background:var(--rail);border-right:1px solid var(--line);padding:8px 6px;display:grid;gap:4px;align-content:start}
+.shell .rl i{display:block;height:12px;border-radius:3px;background:var(--surface-3)}
+.shell .rl i.on{background:var(--surface-2);box-shadow:inset 2px 0 0 var(--accent)}
+.shell .mn{display:grid;grid-template-rows:auto 1fr}
+.shell .ph{padding:8px 12px;border-bottom:1px solid var(--line);color:var(--text)}
+.shell .md2{display:grid;grid-template-columns:38% 1fr}
+.shell .ls{border-right:1px solid var(--line);padding:6px;display:grid;gap:4px;align-content:start}
+.shell .ls i{display:block;height:18px;border-radius:4px;background:var(--surface-2)}
+.shell .ls i.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.shell .dt{padding:8px 12px;display:grid;gap:6px;align-content:start}
+.shell .dt i{display:block;height:6px;border-radius:3px;background:var(--surface-3)}
+.shell .lbl{display:block;margin:4px 0 0;color:var(--text-3)}
+
+/* ============ Components（與原型相同） ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);height:36px;padding:0 var(--s4);border-radius:var(--r);border:1px solid var(--line-strong);background:var(--surface);color:var(--text);font-weight:550;white-space:nowrap;transition:background var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
+.btn .od-icon{--i:18px}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn-ghost{background:transparent;border-color:transparent}
+.btn-danger{background:transparent;border-color:var(--danger);color:var(--danger)}
+.btn-sm{height:30px;padding:0 var(--s3);font-size:var(--fs-sm)}
+.btn:disabled,.icon-btn:disabled{opacity:.45;cursor:not-allowed}
+@media (hover:hover){
+  .btn:not(:disabled):hover{background:var(--surface-2);border-color:var(--text-3)}
+  .btn-primary:not(:disabled):hover{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--on-accent)}
+  .btn-ghost:not(:disabled):hover{background:var(--surface-2);border-color:transparent}
+  .btn-danger:not(:disabled):hover{background:var(--danger);color:var(--bg)}
+}
+.split{display:inline-flex}
+.split .btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.split .btn:last-child{border-top-left-radius:0;border-bottom-left-radius:0;padding:0 var(--s2);border-left:1px solid rgba(255,255,255,.28)}
+.icon-btn{position:relative;display:inline-grid;place-items:center;width:36px;height:36px;border-radius:var(--r);border:0;background:transparent;color:var(--text-2);flex:none;transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out)}
+.icon-btn .od-icon{--i:20px}
+.icon-btn.sm{width:30px;height:30px}
+.icon-btn.sm .od-icon{--i:17px}
+.icon-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-text)}
+.icon-btn.star[aria-pressed="true"]{background:var(--hit-soft);color:var(--hit)}
+.icon-btn.star[aria-pressed="true"] svg{fill:currentColor}
+@media (hover:hover){.icon-btn:not(:disabled):hover{background:var(--surface-3);color:var(--text)}}
+[data-tip]{position:relative}
+[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translate(-50%,4px);white-space:nowrap;background:var(--text);color:var(--bg);font-size:var(--fs-xs);font-weight:500;padding:4px 8px;border-radius:var(--r-sm);opacity:0;pointer-events:none;transition:opacity var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out);z-index:30}
+@media (hover:hover){[data-tip]:hover::after{opacity:1;transform:translate(-50%,0)}}
+[data-tip]:focus-visible::after{opacity:1;transform:translate(-50%,0)}
+.field{display:grid;gap:6px;min-width:220px;flex:1 1 220px}
+.field>label{font-size:var(--fs-sm);font-weight:600}
+.req{color:var(--danger);margin-left:2px}
+.help{font-size:var(--fs-xs);color:var(--text-2)}
+.help.err{color:var(--danger)}
+.input,.select,.textarea{width:100%;height:36px;padding:0 var(--s3);border-radius:var(--r);border:1px solid var(--line-strong);background:var(--surface);color:var(--text);transition:border-color var(--dur-fast)}
+.textarea{height:auto;min-height:64px;padding:var(--s2) var(--s3);resize:vertical}
+.input:focus,.select:focus,.textarea:focus{outline:none;border-color:var(--accent-text);box-shadow:0 0 0 3px var(--accent-soft)}
+.input[aria-invalid="true"]{border-color:var(--danger)}
+.search{position:relative;display:flex;align-items:center;flex:1 1 220px}
+.search .od-icon{position:absolute;left:10px;--i:16px;color:var(--text-3);pointer-events:none}
+.search .input{padding-left:34px}
+.seg{display:inline-flex;padding:3px;border-radius:var(--r);background:var(--surface-2);gap:2px;flex-wrap:wrap}
+.seg button{height:28px;padding:0 var(--s3);border:0;border-radius:6px;background:transparent;color:var(--text-2);font-size:var(--fs-sm);font-weight:550;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+:root[data-theme="dark"] .seg button[aria-pressed="true"]{background:var(--surface-3)}
+.switch{display:inline-flex;align-items:center;gap:var(--s3);cursor:pointer}
+.switch input{appearance:none;width:36px;height:20px;border-radius:10px;background:var(--surface-3);border:1px solid var(--line-strong);position:relative;flex:none;cursor:pointer;margin:0;transition:background var(--dur-fast)}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text-2);transition:transform var(--dur-fast) var(--ease-out),background var(--dur-fast)}
+.switch input:checked{background:var(--accent);border-color:var(--accent)}
+.switch input:checked::after{transform:translateX(16px);background:#fff}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;font-size:11px;font-weight:650;background:var(--surface-3);color:var(--text-2);letter-spacing:.02em;white-space:nowrap}
+.tag.lvl,.tag.pos{background:transparent;border:1px solid var(--line-strong)}
+.tag.warn{background:var(--hit-soft);color:var(--hit)}
+.tag.ok{color:var(--ok);background:transparent;border:1px solid currentColor}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip-btn{height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--line-strong);background:transparent;color:var(--text);font-size:var(--fs-sm)}
+@media (hover:hover){.chip-btn:hover{background:var(--surface-2);border-color:var(--text-3)}}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.progress{height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden;width:200px}
+.progress>i{display:block;height:100%;background:var(--accent);border-radius:2px;transform-origin:left;transition:transform var(--dur) var(--ease-out)}
+.tabs{display:flex;gap:var(--s5);border-bottom:1px solid var(--line);width:100%}
+.tabs button{position:relative;height:44px;border:0;background:none;color:var(--text-2);font-weight:600;padding:0 2px;display:inline-flex;align-items:center;gap:var(--s2)}
+.tabs button[aria-selected="true"]{color:var(--text)}
+.tabs button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);border-radius:1px}
+.tabs .tag{font-weight:600}
+.tabpanel{width:100%;color:var(--text-2);font-size:var(--fs-sm);padding-top:var(--s2)}
+.pop-wrap{position:relative;display:inline-flex}
+.pop{position:absolute;z-index:40;top:calc(100% + 6px);left:0;min-width:240px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:var(--s2);animation:pop-in var(--dur) var(--ease-out)}
+.menu button{display:flex;align-items:flex-start;gap:var(--s3);width:100%;min-height:36px;padding:var(--s2) var(--s3);border:0;border-radius:var(--r-sm);background:none;text-align:left;color:var(--text);font-size:var(--fs)}
+.menu button .od-icon{--i:18px;color:var(--text-2);margin-top:2px}
+.menu .menu-sub{display:block;font-size:var(--fs-xs);color:var(--text-2);margin-top:1px}
+.menu .danger,.menu .danger .od-icon{color:var(--danger)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:var(--s1) 0}
+@media (hover:hover){.menu button:hover{background:var(--surface-2)}}
+@keyframes pop-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.toasts{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);display:grid;gap:var(--s2);z-index:200;justify-items:center;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:var(--s3);min-height:44px;max-width:min(560px,90vw);padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-lg);background:var(--text);color:var(--bg);box-shadow:var(--shadow);font-weight:500;animation:toast-in var(--dur) var(--ease-out)}
+.toast .od-icon{--i:18px}
+.toast button{height:30px;padding:0 var(--s3);border-radius:var(--r-sm);border:0;background:transparent;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.toast.out{animation:toast-out 150ms var(--ease-in) forwards}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes toast-out{to{opacity:0;transform:translateY(6px)}}
+dialog.dlg{border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--surface);color:var(--text);padding:0;width:min(560px,calc(100vw - 32px));box-shadow:var(--shadow)}
+dialog.dlg[open]{display:grid;animation:dlg-in var(--dur) var(--ease-out)}
+dialog.dlg::backdrop{background:rgba(0,0,0,.5)}
+.dlg-head{display:flex;align-items:center;gap:var(--s3);padding:var(--s4) var(--s4) var(--s3) var(--s5)}
+.dlg-head h2{font-size:var(--fs-lg)}
+.dlg-head .icon-btn{margin-left:auto}
+.dlg-body{padding:var(--s2) var(--s5) var(--s5);display:grid;gap:var(--s3);color:var(--text-2)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:var(--s2);padding:var(--s3) var(--s5) var(--s4);border-top:1px solid var(--line)}
+@keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
+details.adv{border-top:1px solid var(--line);padding-top:var(--s3);width:100%}
+details.adv summary{cursor:pointer;font-weight:600;list-style:none;display:flex;align-items:center;gap:var(--s2);min-height:36px;flex-wrap:wrap}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv summary .od-icon{--i:18px;transition:transform var(--dur-fast)}
+details.adv[open] summary .od-icon{transform:rotate(90deg)}
+details.adv summary small{font-weight:400;font-size:var(--fs-sm);color:var(--text-2)}
+.empty{display:grid;justify-items:center;text-align:center;gap:var(--s2);padding:var(--s5);color:var(--text-2);width:100%}
+.empty .od-icon{--i:40px;color:var(--text-3)}
+.empty h4{color:var(--text);font-size:var(--fs-md)}
+
+/* subtitle states */
+.cues{list-style:none;margin:0;padding:var(--s2);display:grid;gap:2px;width:100%;background:var(--surface)}
+.cue{display:grid;grid-template-columns:48px minmax(0,1fr);gap:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r);position:relative}
+.cue .tm{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-3);padding-top:4px}
+.cue .o{font-weight:600;font-size:var(--fs-md);display:block}
+.cue .t{color:var(--text-2);font-size:var(--fs-sm);display:block}
+.cue.active{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.cue.active .tm{color:var(--accent-text)}
+.cue.active .o{font-size:17px}
+.cue.loop{background:var(--loop-soft)}
+.cue.loop .tm{color:var(--loop)}
+.cue.hit{box-shadow:inset 3px 0 0 var(--hit)}
+.cue.hit mark{background:var(--hit-soft);color:inherit;border-radius:2px;box-shadow:0 1px 0 var(--hit)}
+.cue .lbl{position:absolute;right:var(--s3);top:var(--s2);font-size:11px;font-family:var(--mono);color:var(--text-3)}
+.rowdemo{list-style:none;margin:0;padding:var(--s2);display:grid;gap:2px;width:100%}
+.row{display:grid;gap:2px;width:100%;padding:var(--s3);border-radius:var(--r);border:0;background:none;text-align:left;color:var(--text);position:relative}
+.row .k{display:flex;gap:6px;align-items:center;font-size:var(--fs-xs);color:var(--text-2)}
+.row .o{font-weight:600}
+.row .tr{font-size:var(--fs-sm);color:var(--text-2)}
+.row[aria-current="true"]{background:var(--accent-soft)}
+.row[aria-current="true"]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+
+/* study card */
+.detail{width:100%;max-width:720px;padding:var(--s2) var(--s2) var(--s4)}
+.detail-top{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.detail-top .tools{margin-left:auto;display:flex;gap:2px}
+.card-title{font-size:var(--fs-2xl);line-height:1.2;display:flex;align-items:flex-start;gap:var(--s2);margin-bottom:var(--s2)}
+.card-title>span{flex:1;min-width:0}
+.sec .card-title{font-size:var(--fs-2xl);margin:0 0 var(--s2)}
+.card-title .tag.pos{margin-left:var(--s2);vertical-align:.35em;font-family:var(--font);letter-spacing:0}
+.headword{font-size:var(--fs-md);margin:-4px 0 var(--s2)}
+.headword .faint{font-size:var(--fs-sm);margin-right:var(--s1)}
+.lead{font-size:var(--fs-lg);margin-bottom:var(--s5)}
+.doc-sec{padding:var(--s4) 0;border-top:1px solid var(--line);display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:var(--s4);align-items:start}
+.doc-sec h4{font-size:var(--fs-sm);font-weight:600;color:var(--text-2);padding-top:2px;font-family:var(--font)}
+.doc-sec .v{font-size:var(--fs-md);line-height:1.6}
+.doc-sec .src-time{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-3);display:block;margin-top:2px}
+.doc-sec .acts{display:flex;gap:2px}
+.vocab{display:grid;gap:var(--s2);margin:0}
+.vocab div{display:grid;grid-template-columns:40px minmax(0,1fr);gap:var(--s3);align-items:baseline}
+.vocab dt{font-size:var(--fs-sm);color:var(--text-3)}
+.vocab dd{margin:0}
+@media (max-width:640px){.doc-sec{grid-template-columns:minmax(0,1fr) auto}.doc-sec h4{grid-column:1/-1}}
+
+/* disclosure demo */
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);width:100%;align-items:start}
+@media (max-width:640px){.form-grid{grid-template-columns:minmax(0,1fr)}}
+.reason{font-size:var(--fs-sm);color:var(--text-2);width:100%}
+.reason b{color:var(--text)}
+
+/* motion */
+.motion-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s3)}
+.mtile{display:grid;grid-template-rows:140px auto auto;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:hidden}
+.mtile .stage{position:relative;display:grid;place-items:center;background:var(--bg);border-bottom:1px solid var(--line);overflow:hidden}
+.mtile .mt{display:grid;gap:2px;padding:var(--s3) var(--s4) 0}
+.mtile .mt b{font-weight:600}
+.mtile .mt span{font-size:var(--fs-sm);color:var(--text-2)}
+.mtile .mt code{justify-self:start;font-size:11px;margin-top:4px}
+.mtile .play{justify-self:start;margin:var(--s2) var(--s3) var(--s3)}
+.m-pop{width:150px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:6px;display:grid;gap:4px}
+.m-pop i{display:block;height:10px;border-radius:3px;background:var(--surface-3)}
+.m-toast{background:var(--text);color:var(--bg);border-radius:var(--r-lg);padding:8px 14px;font-size:var(--fs-sm);font-weight:500;box-shadow:var(--shadow)}
+.m-dlg{width:170px;height:96px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+.m-explain{position:absolute;inset:0 0 auto 0;height:70px;background:var(--surface-2);border-bottom:1px solid var(--line);padding:10px 14px;display:grid;gap:6px;align-content:start}
+.m-explain i{display:block;height:8px;border-radius:3px;background:var(--surface-3)}
+.m-hover{display:flex;gap:var(--s2)}
+#rmNote{background:var(--loop-soft);border-radius:var(--r);padding:var(--s3) var(--s4);color:var(--text)}
+.footer{border-top:1px solid var(--line);padding:var(--s5) 0;color:var(--text-3);font-size:var(--fs-sm)}
+.footer .wrap{display:flex;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="prototype/index.html" aria-label="NootBook 互動原型">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#26262B"/><path d="M5 17.5 27 9l-5 9.5L5 17.5Z" fill="#E5372A"/><path d="M5 17.5 22 18.5 18 24Z" fill="#8F1D14"/></svg>NootBook
+    </a>
+    <nav class="topnav" aria-label="設計文件">
+      <a href="design-system.html" aria-current="page">設計規範</a>
+      <a href="prototype/index.html">互動原型</a>
+      <a href="redesign.md">重設計說明</a>
+      <a href="design-system.md">文字版</a>
+    </nav>
+    <div class="seg theme" role="group" aria-label="主題">
+      <button type="button" data-theme-set="dark" aria-pressed="true">深色</button>
+      <button type="button" data-theme-set="light" aria-pressed="false">淺色</button>
+    </div>
+  </div>
+</header>
+
+<section class="doc-head">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">DESIGN SYSTEM</span>
+      <h1>NootBook 設計規範</h1>
+    </div>
+    <div>
+      <p>中性石墨底色、品牌紅只用在重點。內容先於外框，每個畫面只有一個主要動作。這一頁的元件和動態都可以直接操作，右上角可以切換深淺色。</p>
+      <p class="ver">VERSION 1.0 · 2026.12 · 文字版：design-system.md</p>
+    </div>
+  </div>
+</section>
+
+<div class="wrap doc">
+  <nav class="toc" aria-label="章節目錄">
+    <p>CONTENTS</p>
+    <ol>
+      <li><a href="#principles">設計原則</a></li>
+      <li><a href="#color">顏色</a></li>
+      <li><a href="#type">字型與字級</a></li>
+      <li><a href="#space">間距與形狀</a></li>
+      <li><a href="#layout">版面</a></li>
+      <li><a href="#components">元件</a></li>
+      <li><a href="#disclosure">資訊揭露</a></li>
+      <li><a href="#card">學習卡</a></li>
+      <li><a href="#motion">動態</a></li>
+      <li><a href="#a11y">無障礙</a></li>
+      <li><a href="#avalonia">對應 Avalonia</a></li>
+    </ol>
+  </nav>
+
+  <article id="main" tabindex="-1">
+
+    <!-- 01 原則 -->
+    <section class="sec" id="principles" aria-labelledby="principlesT">
+      <span class="sec-no">01 PRINCIPLES</span>
+      <h2 id="principlesT">設計原則</h2>
+      <p>NootBook 是讓人專心看影片、跟讀、記單字的工具。介面要安靜，讓台詞和學習卡成為主角。</p>
+      <ol class="principles">
+        <li><b>內容先於外框</b><span>用字級、間距和分隔線分出層次。框線和底色只留給可以操作的元件。</span></li>
+        <li><b>每個畫面一個主要動作</b><span>品牌紅底的主要按鈕一個畫面只放一顆。</span></li>
+        <li><b>沒有內容就不顯示</b><span>選填欄位沒有值時，整段連同標題一起隱藏。</span></li>
+        <li><b>能辨識的用圖示，需要理解的用短文字</b><span>純圖示按鈕一定有提示和輔助名稱。</span></li>
+        <li><b>變更立即套用</b><span>不放「儲存設定」。可能後悔的操作，用通知提供「復原」。</span></li>
+        <li><b>狀態要分得出來</b><span>目前句、循環範圍、搜尋命中各用不同的顏色和形狀。</span></li>
+      </ol>
+      <div class="dodont">
+        <div class="dd do">
+          <h4><i data-i="check"></i>要做</h4>
+          <ul>
+            <li>中性底色，品牌紅只用在主要動作、目前位置、重點</li>
+            <li>用分隔線把學習卡排成像字典條目的連續文件</li>
+            <li>低頻動作收進「⋯」，每項附文字和說明</li>
+            <li>通知從底部浮出，幾秒後消失</li>
+          </ul>
+        </div>
+        <div class="dd dont">
+          <h4><i data-i="x"></i>不要做</h4>
+          <ul>
+            <li>暖棕色底、每個區塊都包框、框裡再放框</li>
+            <li>沒有文字也沒有提示的圖示按鈕</li>
+            <li>底部常駐、經常是空的狀態列</li>
+            <li>把使用者要看的學習內容收起來</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 顏色 -->
+    <section class="sec" id="color" aria-labelledby="colorT">
+      <span class="sec-no">02 COLOR</span>
+      <h2 id="colorT">顏色</h2>
+      <p>點色塊可以複製色碼。色碼和對比會依目前的深淺色即時計算，切換右上角的主題就能看到另一組數值。</p>
+      <h3>中性色</h3>
+      <div class="swatches" id="swNeutral"></div>
+      <h3>品牌色與語意色</h3>
+      <div class="swatches" id="swSemantic"></div>
+      <div class="soft-row" aria-label="半透明疊色">
+        <span class="soft" style="background:var(--accent-soft)"><code>--accent-soft</code> 目前項目</span>
+        <span class="soft" style="background:var(--hit-soft)"><code>--hit-soft</code> 搜尋命中</span>
+        <span class="soft" style="background:var(--loop-soft)"><code>--loop-soft</code> 循環範圍</span>
+      </div>
+      <ol class="rules">
+        <li><b>品牌紅 <code>#C0392B</code> 深淺色共用</b>，用在按鈕底、色條和進度。當文字時改用 <code>--accent-text</code>，深淺色各自調整過對比。</li>
+        <li><b><code>--text-3</code> 不放在 <code>--surface-2</code> 上</b>：深色只有 4.1:1、淺色 4.48:1，都低於 4.5:1。在這種底色上改用 <code>--text-2</code>。</li>
+        <li><b>狀態不能只靠顏色</b>：目前項目同時有色條，搜尋命中同時有底線，錯誤同時有文字說明。</li>
+      </ol>
+      <h3>自訂主色</h3>
+      <p class="lede">設定裡可以換主色。白字放在主色上的對比低於 4.5:1 時不套用，並說明原因。輸入色碼試試看：</p>
+      <div class="demo">
+        <div class="demo-body picker">
+          <div class="field" style="flex:0 1 200px;min-width:160px">
+            <label for="accHex">主色色碼</label>
+            <input class="input mono" id="accHex" value="#C0392B" aria-describedby="accMsg" spellcheck="false">
+          </div>
+          <span class="preview" id="accPreview"><i data-i="plus"></i>建立筆記本</span>
+          <p class="help" id="accMsg" aria-live="polite" style="flex:1 1 220px"></p>
+        </div>
+        <div class="demo-cap"><b>規則</b><span>白字對比 ≥ 4.5:1 才能套用，例如 <code>#E8B04A</code> 會被擋下。</span></div>
+      </div>
+      <h3>狀態標示</h3>
+      <p class="lede">影片學習的字幕清單可能同時出現三種狀態，必須一眼分得出來。</p>
+      <div class="demo">
+        <ul class="cues" aria-label="字幕狀態示範">
+          <li class="cue loop"><span class="tm">00:24</span><span><span class="o">Look Celia.</span><span class="t">聽著，希莉亞</span></span><span class="lbl">循環範圍</span></li>
+          <li class="cue loop active"><span class="tm">00:26</span><span><span class="o">We have to follow our passions.</span><span class="t">我們必須順著我們的感覺走</span></span><span class="lbl">目前句＋循環</span></li>
+          <li class="cue"><span class="tm">00:29</span><span><span class="o">You have your robotics...</span><span class="t">你熱愛機械工學...</span></span></li>
+          <li class="cue hit"><span class="tm">00:33</span><span><span class="o">...and I just want to be <mark>awesome</mark> in space.</span><span class="t">...而我只是想去太空中耍帥一下</span></span><span class="lbl">搜尋命中</span></li>
+        </ul>
+        <div class="demo-cap"><b>目前句</b><span>主色底＋外框＋放大　·　<b>循環</b> 藍色底　·　<b>命中</b> 黃色左邊線＋螢光標記</span></div>
+      </div>
+    </section>
+
+    <!-- 03 字型 -->
+    <section class="sec" id="type" aria-labelledby="typeT">
+      <span class="sec-no">03 TYPE</span>
+      <h2 id="typeT">字型與字級</h2>
+      <p>使用系統字型，不需要下載：<b>Segoe UI Variable</b> 搭配 <b>微軟正黑體</b>。時間碼、句型和數字用 <b>Cascadia Mono</b>。標題字重 650，按鈕 550。</p>
+      <div class="panel">
+        <div class="spec"><span class="k"><b>學習卡原文</b><span>--fs-2xl · 32px · 650</span></span><span style="font-family:var(--font-display);font-size:32px;font-weight:650;line-height:1.2">freaked out</span></div>
+        <div class="spec"><span class="k"><b>頁面標題</b><span>--fs-xl · 26px · 650</span></span><span style="font-family:var(--font-display);font-size:26px;font-weight:650">Tears of Steel</span></div>
+        <div class="spec"><span class="k"><b>意思、對話框標題</b><span>--fs-lg · 20px</span></span><span style="font-size:20px">嚇壞的、極度恐慌的</span></div>
+        <div class="spec"><span class="k"><b>學習內容、字幕原文</b><span>--fs-md · 16px · 行高 1.6</span></span><span style="font-size:16px">用來形容某人受到驚嚇、感到不安或情緒失控。</span></div>
+        <div class="spec"><span class="k"><b>內文</b><span>--fs · 14px · 行高 1.55</span></span><span>變更會立即套用。</span></div>
+        <div class="spec"><span class="k"><b>次要文字</b><span>--fs-sm · 13px</span></span><span style="font-size:13px;color:var(--text-2)">en → zh-Hant · 30 句 · 10 張學習卡</span></div>
+        <div class="spec"><span class="k"><b>提示、時間碼</b><span>--fs-xs · 12px</span></span><span style="font-size:12px;color:var(--text-2)">輸入後自動儲存 · <span class="mono">00:55</span></span></div>
+        <div class="spec"><span class="k"><b>句型</b><span>--mono · 15px</span></span><span class="mono" style="font-size:15px">be freaked out by [something]</span></div>
+      </div>
+      <ol class="rules">
+        <li><b>數字用等寬數字</b>（<code>tabular-nums</code>），計數和進度不會跳動。</li>
+        <li><b>時間碼用「分:秒」</b>（<code>00:26</code>）；只有字幕編輯才顯示 <code>00:00:26.500</code>。</li>
+      </ol>
+    </section>
+
+    <!-- 04 間距 -->
+    <section class="sec" id="space" aria-labelledby="spaceT">
+      <span class="sec-no">04 SPACE &amp; SHAPE</span>
+      <h2 id="spaceT">間距與形狀</h2>
+      <p>間距以 4px 為單位。陰影只給浮起來的元件，平面上的區塊用分隔線。</p>
+      <h3>間距</h3>
+      <div class="panel ruler" id="ruler"></div>
+      <h3>圓角與陰影</h3>
+      <div class="tiles">
+        <div class="tile"><div class="box" style="border-radius:6px"></div><b>--r-sm · 6px</b><small>提示、選單項目</small></div>
+        <div class="tile"><div class="box" style="border-radius:8px"></div><b>--r · 8px</b><small>按鈕、輸入框、清單項目</small></div>
+        <div class="tile"><div class="box" style="border-radius:12px"></div><b>--r-lg · 12px</b><small>對話框、選單、通知</small></div>
+        <div class="tile"><div class="box" style="border-radius:40px;height:40px;margin:20px 0"></div><b>膠囊</b><small>錨點分頁、小標籤</small></div>
+        <div class="tile"><div class="box" style="border-radius:12px;background:var(--surface);box-shadow:var(--shadow)"></div><b>--shadow</b><small>只用在選單、對話框、通知</small></div>
+      </div>
+    </section>
+
+    <!-- 05 版面 -->
+    <section class="sec" id="layout" aria-labelledby="layoutT">
+      <span class="sec-no">05 LAYOUT</span>
+      <h2 id="layoutT">版面</h2>
+      <p>標題列 32px、主側欄 208px、主內容。學習卡、我的收藏、字幕編輯共用「左清單、右詳情」。</p>
+      <div class="grid2">
+        <div>
+          <div class="shell" aria-hidden="true">
+            <div class="tb"></div>
+            <div class="bd">
+              <div class="rl"><i class="on"></i><i></i><i></i><i></i></div>
+              <div class="mn"><div class="ph">Tears of Steel</div><div class="md2"><div class="ls"><i class="on"></i><i></i><i></i><i></i></div><div class="dt"><i style="width:60%;height:12px"></i><i style="width:80%"></i><i></i><i style="width:90%"></i><i style="width:70%"></i></div></div></div>
+            </div>
+          </div>
+          <span class="lbl help" style="display:block;margin-top:8px">側欄目前頁面與清單目前項目，都用左側 3px 品牌紅色條加淡底色。</span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <caption>主要尺寸</caption>
+            <tbody>
+              <tr><th scope="row">側欄</th><td>208px，項目高 40px，圖示 20px</td></tr>
+              <tr><th scope="row">頁首</th><td>左右 32px，標題 26px，頁面動作靠右</td></tr>
+              <tr><th scope="row">清單欄</th><td>260–360px，工具列＋獨立捲動</td></tr>
+              <tr><th scope="row">詳情欄</th><td>最寬 720px，左右 32px</td></tr>
+              <tr><th scope="row">內容底部</th><td>留 48px</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <h3>斷點</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th scope="col">寬度</th><th scope="col">變化</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">≤ 1080px</td><td>側欄縮成 64px 圖示欄，文字改為提示</td></tr>
+            <tr><td class="mono">≤ 960px</td><td>建立筆記本的左右兩欄改為上下排列</td></tr>
+            <tr><td class="mono">≤ 900px</td><td>清單＋詳情改為單欄，詳情有返回鈕；影片學習改為影片在上、字幕在下</td></tr>
+            <tr><td class="mono">≤ 760px</td><td>頁首與分頁留白縮為 16px</td></tr>
+            <tr><td class="mono">≤ 640px</td><td>表單改單欄；設定列的控制項換到下一行</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 06 元件 -->
+    <section class="sec" id="components" aria-labelledby="compT">
+      <span class="sec-no">06 COMPONENTS</span>
+      <h2 id="compT">元件</h2>
+      <p>以下元件的樣式和原型完全相同，都可以點、可以用鍵盤操作。</p>
+
+      <h3>按鈕</h3>
+      <div class="demo">
+        <div class="demo-body">
+          <button class="btn btn-primary" type="button" data-toast="已開啟影片學習（示範）"><i data-i="film"></i>影片學習</button>
+          <button class="btn" type="button" data-toast="開始練習（示範）"><i data-i="cards"></i>練習</button>
+          <button class="btn btn-ghost" type="button" data-toast="已忽略">忽略</button>
+          <button class="btn btn-danger" type="button" data-toast="已刪除學習卡" data-undo="1"><i data-i="trash"></i>刪除</button>
+          <button class="btn btn-sm" type="button" data-toast="小按鈕">小按鈕</button>
+          <button class="btn" type="button" disabled>停用</button>
+          <div class="pop-wrap">
+            <div class="split">
+              <button class="btn btn-primary" type="button" data-toast="建立筆記本（示範）"><i data-i="plus"></i>建立筆記本</button>
+              <button class="btn btn-primary" type="button" aria-label="更多加入教材的方式" aria-haspopup="menu" aria-expanded="false" data-pop="splitMenu"><i data-i="chevDown"></i></button>
+            </div>
+            <div class="pop menu" id="splitMenu" role="menu" hidden>
+              <button type="button" role="menuitem" data-toast="匯入教材包（示範）"><i data-i="import"></i><span>匯入教材包<span class="menu-sub">.pinpack 檔</span></span></button>
+              <button type="button" role="menuitem" data-toast="開啟本機筆記本（示範）"><i data-i="folder"></i><span>開啟本機筆記本</span></button>
+              <button type="button" role="menuitem" data-toast="批次匯入影集（示範）"><i data-i="layers"></i><span>批次匯入影集<span class="menu-sub">依檔名辨識季與集數</span></span></button>
+            </div>
+          </div>
+        </div>
+        <div class="demo-cap"><b>主要按鈕一個畫面只放一顆</b><span>高 36px · 小按鈕 30px · 刪除後用通知提供「復原」</span></div>
+      </div>
+
+      <h3>圖示按鈕與提示</h3>
+      <div class="demo">
+        <div class="demo-body">
+          <button class="icon-btn" type="button" aria-label="重聽原音" data-tip="重聽原音 (R)" data-speak="We have to follow our passions."><i data-i="replay"></i></button>
+          <button class="icon-btn" type="button" aria-label="單句循環" data-tip="單句循環 (L)" aria-pressed="false" data-toggle><i data-i="repeat1"></i></button>
+          <button class="icon-btn" type="button" aria-label="跟讀" data-tip="跟讀 (F)" aria-pressed="false" data-toggle><i data-i="follow"></i></button>
+          <button class="icon-btn" type="button" aria-label="錄音" data-tip="錄音 (M)" aria-pressed="false" data-toggle><i data-i="mic"></i></button>
+          <button class="icon-btn star" type="button" aria-label="收藏並加入複習" data-tip="收藏並加入複習" aria-pressed="true" data-toggle><i data-i="star"></i></button>
+          <button class="icon-btn sm" type="button" aria-label="編輯" data-tip="編輯" data-toast="編輯（示範）"><i data-i="edit"></i></button>
+          <button class="icon-btn sm" type="button" aria-label="刪除" data-tip="刪除" data-toast="已刪除" data-undo="1"><i data-i="trash"></i></button>
+          <span style="width:1px;height:20px;background:var(--line-strong)"></span>
+          <button class="btn btn-sm btn-ghost" type="button" data-toast="已加入待練"><i data-i="flag"></i>待練</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-toast="已建立學習卡"><i data-i="cardPlus"></i>建卡</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-toast="正在解釋本句（示範）"><i data-i="sparkle"></i>解釋</button>
+        </div>
+        <div class="demo-cap"><b>能辨識的用圖示，需要理解的用短文字</b><span>36px／30px · 懸停或鍵盤聚焦顯示提示 · 開關用 <code>aria-pressed</code></span></div>
+      </div>
+
+      <h3>欄位</h3>
+      <div class="demo">
+        <div class="demo-body" style="align-items:flex-start">
+          <div class="field">
+            <label for="fText">原文<span class="req" aria-hidden="true">*</span></label>
+            <input class="input" id="fText" required aria-describedby="fTextErr">
+            <p class="help err" id="fTextErr" hidden></p>
+          </div>
+          <div class="field">
+            <label for="fPos">詞性</label>
+            <select class="select" id="fPos"><option>未指定</option><option>名詞</option><option selected>動詞</option><option>形容詞</option></select>
+          </div>
+          <div class="field">
+            <label for="fSyn">近義</label>
+            <input class="input" id="fSyn" value="panicked, scared" aria-describedby="fSynHelp">
+            <p class="help" id="fSynHelp">用逗號分隔</p>
+          </div>
+          <label class="search" style="flex:1 1 100%"><span class="sr-only">搜尋學習卡</span><i data-i="search"></i><input class="input" type="search" placeholder="搜尋"></label>
+          <button class="btn" type="button" id="fCheck">驗證必填欄位</button>
+        </div>
+        <div class="demo-cap"><b>錯誤</b><span>紅色外框＋文字說明＋<code>aria-invalid</code>，並把焦點移回欄位</span></div>
+      </div>
+
+      <h3>選擇控制</h3>
+      <div class="demo">
+        <div class="demo-body">
+          <div class="seg" role="group" aria-label="學習卡類型" data-seg>
+            <button type="button" aria-pressed="true">全部</button><button type="button" aria-pressed="false">單字</button><button type="button" aria-pressed="false">片語</button><button type="button" aria-pressed="false">句子</button>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span>啟動時自動檢查更新</span></label>
+          <label class="switch"><input type="checkbox"><span>先作答再揭答</span></label>
+        </div>
+        <div class="demo-cap"><b>分段按鈕只用在 4 個以內的選項</b><span>開關代表立即生效的設定</span></div>
+      </div>
+
+      <h3>標籤、徽章與進度</h3>
+      <div class="demo">
+        <div class="demo-body">
+          <span class="tag">單字</span><span class="tag lvl">B1</span><span class="tag pos">動詞</span><span class="tag warn">待審閱</span><span class="tag ok">已安裝</span>
+          <span class="chips"><button class="chip-btn" type="button" data-speak="squash" data-tip="朗讀">squash</button><button class="chip-btn" type="button" data-speak="smash" data-tip="朗讀">smash</button></span>
+          <span style="display:inline-flex;align-items:center;gap:8px">複習 <span class="badge">3</span></span>
+          <span style="display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--text-2)">已練 3 / 30 句 <span class="progress" style="width:120px"><i id="progBar" style="transform:scaleX(.1)"></i></span></span>
+          <button class="btn btn-sm" type="button" id="progBtn">多練一句</button>
+        </div>
+        <div class="demo-cap"><b>類型</b> 實心　·　<b>程度、詞性</b> 外框　·　<b>近義、反義</b> 可點小標籤　·　<b>徽章</b> 只用於要處理的數量</div>
+      </div>
+
+      <h3>分頁</h3>
+      <div class="demo">
+        <div class="demo-body" style="display:block;padding-top:var(--s2)">
+          <div class="tabs" role="tablist" aria-label="筆記本分頁">
+            <button type="button" role="tab" id="tb1" aria-selected="true" aria-controls="tp" tabindex="0">學習卡 <span class="tag">10</span></button>
+            <button type="button" role="tab" id="tb2" aria-selected="false" aria-controls="tp" tabindex="-1">字幕編輯 <span class="tag warn">2 待審閱</span></button>
+            <button type="button" role="tab" id="tb3" aria-selected="false" aria-controls="tp" tabindex="-1">AI 建議 <span class="tag">3</span></button>
+          </div>
+          <div class="tabpanel" id="tp" role="tabpanel" aria-labelledby="tb1">清單＋詳情：左邊是學習卡清單，右邊是選中的學習卡。</div>
+        </div>
+        <div class="demo-cap"><b>方向鍵可以切換分頁</b><span>數量跟在名稱後面；需要處理的數量用醒目色</span></div>
+      </div>
+
+      <h3>選單、通知與對話框</h3>
+      <div class="demo">
+        <div class="demo-body">
+          <div class="pop-wrap">
+            <button class="icon-btn" type="button" aria-label="更多動作" data-tip="更多動作" aria-haspopup="menu" aria-expanded="false" data-pop="moreMenu"><i data-i="more"></i></button>
+            <div class="pop menu" id="moreMenu" role="menu" hidden>
+              <button type="button" role="menuitem" data-toast="正在讓 AI 建議學習卡（示範）"><i data-i="sparkle"></i><span>AI 建議學習卡<span class="menu-sub">送出前會先顯示預估用量</span></span></button>
+              <button type="button" role="menuitem" data-toast="擷取原聲（示範）"><i data-i="headphones"></i><span>擷取原聲<span class="menu-sub">把每句原音存成片段</span></span></button>
+              <button type="button" role="menuitem" data-toast="匯出（示範）"><i data-i="export"></i><span>匯出</span></button>
+              <hr>
+              <button type="button" role="menuitem" class="danger" data-toast="已刪除筆記本" data-undo="1"><i data-i="trash"></i><span>刪除筆記本</span></button>
+            </div>
+          </div>
+          <button class="btn" type="button" data-toast="已儲存學習卡">顯示通知</button>
+          <button class="btn" type="button" data-toast="已移除 3 句台詞" data-undo="1">附「復原」的通知</button>
+          <button class="btn" type="button" id="openDlg">開啟對話框</button>
+        </div>
+        <div class="demo-cap"><b>低頻動作收進「⋯」</b><span>每項有文字和副標；通知取代底部常駐狀態列</span></div>
+      </div>
+
+      <h3>空狀態</h3>
+      <div class="demo">
+        <div class="empty"><i data-i="filter"></i><h4>沒有符合篩選條件的學習卡</h4><button class="btn btn-sm" type="button" data-toast="已清除篩選">清除篩選</button></div>
+        <div class="demo-cap"><b>說明為什麼是空的，並提供下一步</b></div>
+      </div>
+    </section>
+
+    <!-- 07 資訊揭露 -->
+    <section class="sec" id="disclosure" aria-labelledby="discT">
+      <span class="sec-no">07 DISCLOSURE</span>
+      <h2 id="discT">資訊揭露：展開、收合與選單</h2>
+      <p>決定一項內容放在哪裡，依序判斷：</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th scope="col">情況</th><th scope="col">做法</th><th scope="col">例子</th></tr></thead>
+          <tbody>
+            <tr><td>使用者打開畫面就是為了看它</td><td><b>直接展開</b>，沒有值就整段隱藏</td><td>學習卡的意思、例句、詞彙、文法</td></tr>
+            <tr><td>只在特定狀況才有意義</td><td><b>條件成立才出現</b></td><td>「標為已確認」只在待審閱時出現</td></tr>
+            <tr><td>表單裡低頻、可以不填的欄位</td><td><b>收進折疊區</b>，已有值或和選項相關時自動展開</td><td>教材儲存位置、進階分析參數、詞彙細節</td></tr>
+            <tr><td>低頻、需要說明的動作</td><td><b>收進「⋯」選單</b>，每項附文字和副標</td><td>匯出、擷取原聲、標記學完</td></tr>
+            <tr><td>常用的動作</td><td>放在畫面上，用圖示或短文字</td><td>影片學習、練習、重聽、循環</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>折疊區自動展開</h3>
+      <p class="lede">閱讀畫面不收合；只有表單收合。試著切換類型，或在下方欄位輸入內容再切回片語：</p>
+      <div class="demo">
+        <div class="demo-body">
+          <div class="form-grid">
+            <div class="field"><label for="dKind">類型</label><select class="select" id="dKind"><option value="word">單字</option><option value="phrase" selected>片語</option><option value="sentence">句子</option></select></div>
+            <div class="field"><label for="dLevel">CEFR 程度</label><select class="select" id="dLevel"><option>B1</option><option>B2</option></select></div>
+          </div>
+          <details class="adv" id="dVocab">
+            <summary><i data-i="chevRight"></i>詞彙細節 <small>字典形式、詞性、變化、搭配、近義、反義、文法</small></summary>
+            <div class="form-grid" style="margin-top:var(--s3)">
+              <div class="field"><label for="dHead">字典形式</label><input class="input" id="dHead" data-vocab></div>
+              <div class="field"><label for="dSyn">近義</label><input class="input" id="dSyn" data-vocab></div>
+            </div>
+          </details>
+          <p class="reason" id="dReason" aria-live="polite"></p>
+        </div>
+        <div class="demo-cap"><b>自動展開條件</b><span>類型是「單字」，或區內任一欄位已有值</span></div>
+      </div>
+    </section>
+
+    <!-- 08 學習卡 -->
+    <section class="sec" id="card" aria-labelledby="cardT">
+      <span class="sec-no">08 STUDY CARD</span>
+      <h2 id="cardT">學習卡</h2>
+      <p>學習卡詳情是一份連續的文件，讀起來像字典條目。段落順序固定：例句 → 用法 → 句型 → 詞彙 → 文法 → 來源台詞 → 個人筆記；沒有內容的段落整段不顯示。</p>
+      <div class="grid2" style="grid-template-columns:minmax(0,320px) minmax(0,1fr);align-items:start">
+        <div class="demo">
+          <ul class="rowdemo" aria-label="學習卡清單示範">
+            <li><div class="row"><span class="k"><span>片語</span><span class="tag lvl">B2</span><span>· 動詞</span></span><span class="o">freaked out</span><span class="tr">嚇壞的、極度恐慌的</span></div></li>
+            <li><div class="row" aria-current="true"><span class="k"><span>單字</span><span class="tag lvl">B1</span><span>· 動詞</span></span><span class="o">crush</span><span class="tr">壓碎、壓垮；（口語）徹底擊敗</span></div></li>
+            <li><div class="row"><span class="k"><span>句子</span><span class="tag lvl">B1</span></span><span class="o">You have your robotics… and I just want to be awesome in space.</span><span class="tr">你有你熱愛的機械工學，而我只想在太空中耍帥。</span></div></li>
+          </ul>
+          <div class="demo-cap"><b>清單項目</b><span>類型、程度、詞性 → 原文（兩行）→ 意思（一行）</span></div>
+        </div>
+        <div class="demo">
+          <article class="detail" aria-label="學習卡詳情示範" style="padding:var(--s4) var(--s5)">
+            <div class="detail-top"><span class="tag">單字</span><span class="tag lvl">B1</span>
+              <div class="tools"><button class="icon-btn sm" type="button" aria-label="編輯" data-tip="編輯" data-toast="編輯（示範）"><i data-i="edit"></i></button></div></div>
+            <h3 class="card-title" style="margin:0 0 var(--s2)"><span>crush<span class="tag pos" tabindex="0" data-tip="詞性">動詞</span></span>
+              <button class="icon-btn" type="button" aria-label="朗讀原文" data-tip="朗讀原文" data-speak="crush"><i data-i="speaker"></i></button>
+              <button class="icon-btn star" type="button" aria-label="收藏並加入複習" data-tip="收藏並加入複習" aria-pressed="false" data-toggle><i data-i="star"></i></button></h3>
+            <p class="lead">壓碎、壓垮；（口語）徹底擊敗</p>
+            <div class="doc-sec"><h4>例句</h4><div class="v">The machine can crush a car in seconds.</div><div class="acts"><button class="icon-btn sm" type="button" aria-label="朗讀例句" data-tip="朗讀例句" data-speak="The machine can crush a car in seconds."><i data-i="speaker"></i></button></div></div>
+            <div class="doc-sec"><h4>句型</h4><div class="v mono" style="font-size:15px">crush [someone / something]</div><div></div></div>
+            <div class="doc-sec"><h4>詞彙</h4><div class="v"><dl class="vocab">
+              <div><dt>變化</dt><dd>crushes / crushed / crushing</dd></div>
+              <div><dt>搭配</dt><dd>crush a can；crush the competition</dd></div>
+              <div><dt>近義</dt><dd class="chips"><button class="chip-btn" type="button" data-speak="squash" data-tip="朗讀">squash</button><button class="chip-btn" type="button" data-speak="smash" data-tip="朗讀">smash</button><button class="chip-btn" type="button" data-speak="defeat" data-tip="朗讀">defeat</button></dd></div>
+            </dl></div><div></div></div>
+            <div class="doc-sec"><h4>文法</h4><div class="v">及物動詞，後面直接接受詞。名詞 a crush on someone 是「暗戀某人」，意思不同。</div><div></div></div>
+            <div class="doc-sec"><h4>來源台詞</h4><div class="v">I should just crush you.<span class="src-time">01:39 · 我應該把你碎屍萬段</span></div><div class="acts"><button class="icon-btn sm" type="button" aria-label="重聽原音" data-tip="重聽原音" data-speak="I should just crush you."><i data-i="replay"></i></button></div></div>
+          </article>
+          <div class="demo-cap"><b>直接展開</b><span>欄位名稱 96px · 內容 16px · 分隔線，不加框</span></div>
+        </div>
+      </div>
+      <ol class="rules">
+        <li><b>詞性</b>是原文旁的外框小標籤，清單也顯示；使用 <code>VocabularyDetails.PartOfSpeechOptions</code> 的 12 個識別碼。</li>
+        <li><b>字典形式</b>和原文不同時才在標題下顯示一行（例如 freaked out → freak out）。</li>
+        <li><b>變化、搭配、近義、反義</b>合成一段「詞彙」，避免多出四條分隔線；近義與反義可點，點了朗讀。</li>
+        <li><b>句子卡</b>最多連到 3 句台詞，來源顯示合併的台詞與起訖時間（<code>00:29 – 00:36</code>）。</li>
+      </ol>
+    </section>
+
+    <!-- 09 動態 -->
+    <section class="sec" id="motion" aria-labelledby="motionT">
+      <span class="sec-no">09 MOTION</span>
+      <h2 id="motionT">動態</h2>
+      <p>動態只用來表達東西出現、消失或狀態改變，不做裝飾。按「播放」可以重看。</p>
+      <p id="rmNote" hidden><b>你的裝置開啟了「減少動態效果」，</b>所以下方示範會直接跳到結果，這也是 NootBook 對這類使用者的實際行為。</p>
+      <div class="motion-grid">
+        <div class="mtile"><div class="stage"><div class="m-pop" id="mPop"><i></i><i style="width:70%"></i><i style="width:85%"></i></div></div><div class="mt"><b>彈出</b><span>選單、下拉</span><code>220ms · 由上往下 4px</code></div><button class="btn btn-sm play" type="button" data-play="pop">播放</button></div>
+        <div class="mtile"><div class="stage"><div class="m-toast" id="mToast">已儲存學習卡</div></div><div class="mt"><b>通知</b><span>浮出、數秒後退場</span><code>220ms 進場 · 150ms 退場</code></div><button class="btn btn-sm play" type="button" data-play="toast">播放</button></div>
+        <div class="mtile"><div class="stage"><div class="m-dlg" id="mDlg"></div></div><div class="mt"><b>對話框</b><span>開啟編輯、確認</span><code>220ms · 上移 8px＋微放大</code></div><button class="btn btn-sm play" type="button" data-play="dlg">播放</button></div>
+        <div class="mtile"><div class="stage"><div class="m-explain" id="mExplain"><i style="width:40%"></i><i></i><i style="width:75%"></i></div></div><div class="mt"><b>滑入</b><span>AI 解釋面板</span><code>220ms · 由上往下 8px</code></div><button class="btn btn-sm play" type="button" data-play="explain">播放</button></div>
+        <div class="mtile"><div class="stage"><div class="m-hover"><button class="btn" type="button" tabindex="-1" aria-hidden="true" id="mHoverBtn">按鈕</button><span class="progress" style="width:90px;align-self:center"><i id="mProg" style="transform:scaleX(.2)"></i></span></div></div><div class="mt"><b>狀態切換</b><span>懸停、開關、進度</span><code>150ms／220ms · 減速</code></div><button class="btn btn-sm play" type="button" data-play="state">播放</button></div>
+      </div>
+      <h3>時間與曲線</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th scope="col">變數</th><th scope="col">值</th><th scope="col">用途</th></tr></thead>
+          <tbody>
+            <tr><td><code>--dur-fast</code></td><td>150ms</td><td>懸停、開關、顏色變化、退場</td></tr>
+            <tr><td><code>--dur</code></td><td>220ms</td><td>彈出、滑入、對話框</td></tr>
+            <tr><td><code>--ease-out</code></td><td><code>cubic-bezier(.2,.7,.2,1)</code></td><td>進場</td></tr>
+            <tr><td><code>--ease-in</code></td><td><code>cubic-bezier(.5,0,.8,.4)</code></td><td>退場</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ol class="rules">
+        <li><b>只動位置和透明度</b>，不動寬高，畫面不會跳動。</li>
+        <li><b>減少動態效果</b>：所有動畫和平滑捲動都關閉。</li>
+      </ol>
+    </section>
+
+    <!-- 10 無障礙 -->
+    <section class="sec" id="a11y" aria-labelledby="a11yT">
+      <span class="sec-no">10 ACCESSIBILITY</span>
+      <h2 id="a11yT">無障礙</h2>
+      <p>用 Tab 鍵瀏覽這一頁，就能看到所有元件的焦點外框。</p>
+      <ol class="rules">
+        <li><b>對比</b>：文字至少 4.5:1。第 02 節的色塊即時顯示每個文字色的實際對比。</li>
+        <li><b>鍵盤</b>：所有操作都能用鍵盤完成；焦點外框 2px <code>--accent-text</code>，外推 2px。</li>
+        <li><b>圖示按鈕</b>一定有輔助名稱（Avalonia：<code>AutomationProperties.Name</code>）和提示。</li>
+        <li><b>狀態</b>用 <code>aria-pressed</code>、<code>aria-current</code>、<code>aria-selected</code> 表達，不只靠顏色。</li>
+        <li><b>即時訊息</b>（通知、自動儲存、測試結果）放在 <code>aria-live="polite"</code> 區域。</li>
+        <li><b>懸停才出現的控制項</b>（書架封面的「⋯」），鍵盤聚焦時也要出現。</li>
+        <li><b>點擊範圍</b>：觸控或窄視窗下至少 44×44px。</li>
+      </ol>
+    </section>
+
+    <!-- 11 Avalonia -->
+    <section class="sec" id="avalonia" aria-labelledby="avT">
+      <span class="sec-no">11 AVALONIA</span>
+      <h2 id="avT">對應 Avalonia</h2>
+      <p>現有資源在 <code>src/NootBook.Desktop/App.axaml</code>。資源名稱可以沿用，只換色值和樣式：</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th scope="col">現有資源</th><th scope="col">新變數／樣式</th><th scope="col">說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>WorkspaceBrush</code></td><td><code>--bg</code></td><td>去掉暖色調</td></tr>
+            <tr><td><code>SurfaceBrush</code></td><td><code>--surface</code></td><td></td></tr>
+            <tr><td><code>RailBrush</code></td><td><code>--rail</code></td><td></td></tr>
+            <tr><td><code>OutlineBrush</code></td><td><code>--line</code>／<code>--line-strong</code></td><td>建議拆成分隔線和外框兩個資源</td></tr>
+            <tr><td><code>InkBrush</code></td><td><code>--text</code></td><td></td></tr>
+            <tr><td><code>SecondaryTextBrush</code></td><td><code>--text-2</code></td><td>另外新增 <code>--text-3</code></td></tr>
+            <tr><td><code>FeatureBrush</code></td><td><code>--surface-2</code></td><td>原本是暖棕色的強調卡片底</td></tr>
+            <tr><td><code>LibraryFolderBrush</code></td><td><code>--accent-text</code></td><td></td></tr>
+            <tr><td><code>LibraryNotebookBrush</code>、<code>ShelfIconSurfaceBrush</code></td><td>不再使用</td><td>書架改用封面和文字</td></tr>
+            <tr><td><code>ColorPaletteResources</code> 的 <code>Accent</code></td><td><code>--accent</code></td><td>深淺色都用 <code>#C0392B</code></td></tr>
+            <tr><td><code>Border.studySection</code></td><td>學習卡分隔線段落</td><td>拿掉外框與底色，改上方 1px 分隔線</td></tr>
+            <tr><td><code>Border.partOfSpeech</code></td><td>詞性小標籤</td><td>外框樣式</td></tr>
+            <tr><td><code>TextBlock.sectionLabel</code></td><td>段落欄位名稱</td><td>13px、<code>--text-2</code></td></tr>
+            <tr><td><code>Button.toolIcon</code>、<code>cardTool</code>、<code>actionIcon</code></td><td>圖示按鈕</td><td>統一為 36px／30px 兩種尺寸</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ol class="rules">
+        <li>需要新增：<code>--surface-3</code>、<code>--accent-soft</code>、<code>--accent-line</code>、<code>--hit</code>／<code>--loop</code> 系列、<code>--ok</code>、<code>--danger</code>，以及 1080／900px 的寬度觸發條件。</li>
+        <li>原型的線條圖示是暫代品，正式實作繼續使用 Phosphor 圖示。</li>
+      </ol>
+    </section>
+  </article>
+</div>
+
+<footer class="footer">
+  <div class="wrap">
+    <span>NootBook 設計規範 v1.0</span>
+    <span>文字版請看 <a href="design-system.md">design-system.md</a> · 各畫面改動請看 <a href="redesign.md">redesign.md</a></span>
+  </div>
+</footer>
+
+<dialog class="dlg" id="dlg" aria-labelledby="dlgT">
+  <div class="dlg-head"><h2 id="dlgT">刪除學習卡？</h2><button class="icon-btn" type="button" aria-label="關閉" data-close><i data-i="x"></i></button></div>
+  <div class="dlg-body"><p>「crush」和它的個人筆記會一起刪除。刪除後，通知會提供「復原」。</p></div>
+  <div class="dlg-foot"><button class="btn" type="button" data-close>取消</button><button class="btn btn-danger" type="button" data-close data-toast="已刪除學習卡" data-undo="1"><i data-i="trash"></i>刪除</button></div>
+</dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- 圖示：與 prototype/app.js 相同的線條圖示 ---------- */
+const P = {"cardPlus":"<rect x=\"3\" y=\"4\" width=\"13\" height=\"16\" rx=\"2\"/><path d=\"M19.5 8v7M16 11.5h7\"/>","cards":"<rect x=\"3\" y=\"6\" width=\"14\" height=\"15\" rx=\"2\"/><path d=\"M7 3h12a2 2 0 0 1 2 2v12\"/>","check":"<path d=\"m5 12 5 5 9-10\"/>","chevDown":"<path d=\"m6 9 6 6 6-6\"/>","chevRight":"<path d=\"m9 6 6 6-6 6\"/>","edit":"<path d=\"M4 20h4L19 9l-4-4L4 16Z\"/><path d=\"m13.5 6.5 4 4\"/>","export":"<path d=\"M12 15V3M7 8l5-5 5 5M5 21h14\"/>","film":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4\"/>","filter":"<path d=\"M3 5h18l-7 8.5V19l-4 2v-7.5Z\"/>","flag":"<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>","folder":"<path d=\"M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z\"/>","follow":"<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2.5 21a6.5 6.5 0 0 1 13 0\"/><path d=\"M17.5 6a4.5 4.5 0 0 1 0 6.5M20 3.5a8 8 0 0 1 0 11.5\"/>","headphones":"<path d=\"M4 15v-3a8 8 0 0 1 16 0v3\"/><rect x=\"3\" y=\"14\" width=\"4\" height=\"7\" rx=\"1.5\"/><rect x=\"17\" y=\"14\" width=\"4\" height=\"7\" rx=\"1.5\"/>","import":"<path d=\"M12 3v12M7 10l5 5 5-5M5 21h14\"/>","layers":"<path d=\"m12 3 9 5-9 5-9-5Z\"/><path d=\"m3 13 9 5 9-5\"/>","mic":"<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/>","more":"<circle cx=\"5\" cy=\"12\" r=\"1.4\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\" fill=\"currentColor\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\" fill=\"currentColor\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","repeat1":"<path d=\"m17 2 4 4-4 4\"/><path d=\"M3 11V9a3 3 0 0 1 3-3h15\"/><path d=\"m7 22-4-4 4-4\"/><path d=\"M21 13v2a3 3 0 0 1-3 3H3\"/><path d=\"M11 10h1v4\"/>","replay":"<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M10 9.5v5l4-2.5Z\" fill=\"currentColor\"/>","search":"<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/>","sparkle":"<path d=\"m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z\"/><path d=\"m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7Z\"/>","speaker":"<path d=\"M4 9h4l5-4v14l-5-4H4Z\"/><path d=\"M16.5 8.5a5 5 0 0 1 0 7\"/>","star":"<path d=\"m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z\"/>","trash":"<path d=\"M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3\"/>","x":"<path d=\"M6 6l12 12M18 6 6 18\"/>","info":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.5h.01\"/>"};
+const icon = n => `<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
+$$('i[data-i]').forEach(el => { el.outerHTML = icon(el.dataset.i); });
+
+/* ---------- 通知 ---------- */
+function toast(msg, undo) {
+  const t = document.createElement('div'); t.className = 'toast';
+  t.innerHTML = `${icon(undo ? 'info' : 'check')}<span></span>${undo ? '<button type="button">復原</button>' : ''}`;
+  t.querySelector('span').textContent = msg;
+  const out = () => { t.classList.add('out'); setTimeout(() => t.remove(), RM ? 0 : 160); };
+  if (undo) t.querySelector('button').addEventListener('click', () => { out(); setTimeout(() => toast('已復原'), 180); });
+  $('#toasts').appendChild(t); setTimeout(out, undo ? 5000 : 2600);
+}
+
+/* ---------- 對比（依目前主題即時計算） ---------- */
+const lum = hex => { const c = hex.replace('#', '').match(/../g).map(h => parseInt(h, 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+const cssVar = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim().toUpperCase();
+const NEUTRAL = [
+  ['視窗底', '--bg', 'bg', '視窗底色'], ['側欄', '--rail', 'bg', '側欄、標題列'], ['表面', '--surface', 'bg', '卡片、輸入框、對話框'],
+  ['表面 2', '--surface-2', 'bg', '懸停、分段按鈕底'], ['表面 3', '--surface-3', 'bg', '標籤底、進度軌道'],
+  ['分隔線', '--line', 'line', '段落分隔'], ['外框', '--line-strong', 'line', '按鈕、輸入框外框'],
+  ['主要文字', '--text', 'fg', '內文、標題'], ['次要文字', '--text-2', 'fg', '欄位名稱、說明'], ['淡文字', '--text-3', 'fg', '時間碼、提示']
+];
+const SEMANTIC = [
+  ['品牌紅', '--accent', 'accent', '主要按鈕、色條、進度'], ['主色文字', '--accent-text', 'fg', '連結、焦點外框、目前句時間'],
+  ['命中', '--hit', 'fg', '搜尋命中、收藏、待審閱'], ['循環', '--loop', 'fg', '循環範圍、可繼續的進度'],
+  ['完成', '--ok', 'fg', '完成、已安裝'], ['危險', '--danger', 'fg', '錯誤、刪除、錄音中']
+];
+const mark = ok => ok ? icon('check') : '<b class="no">✕</b>';
+// 未達標的值無條件捨去到小數兩位，避免 4.48 顯示成 4.5 卻標示不通過
+const fmtR = r => r >= 4.5 ? r.toFixed(1) : (Math.floor(r * 100) / 100).toFixed(2);
+function swatch([name, v, kind, use]) {
+  const hex = cssVar(v);
+  let chipFg = cssVar('--text'), cr = '';
+  if (kind === 'fg') {
+    chipFg = hex;
+    cr = ['--bg', '--surface', '--surface-2'].map(b => { const r = ratio(hex, cssVar(b)); return `<span title="${v} 在 ${b} 上">${mark(r >= 4.5)}${b.replace('--', '')} ${fmtR(r)}</span>`; }).join('');
+  } else if (kind === 'bg') {
+    cr = ['--text', '--text-2'].map(f => { const r = ratio(cssVar(f), hex); return `<span title="${f} 放在這個底色上">${mark(r >= 4.5)}${f.replace('--', '')} ${fmtR(r)}</span>`; }).join('');
+  } else if (kind === 'accent') {
+    chipFg = '#FFFFFF'; const r = ratio('#FFFFFF', hex); cr = `<span>${mark(r >= 4.5)}白字 ${fmtR(r)}</span>`;
+  } else cr = '<span>線條，不放文字</span>';
+  const chipBg = kind === 'fg' ? cssVar('--surface') : hex;
+  return `<button class="sw" type="button" data-copy="${hex}" aria-label="複製 ${name} 色碼 ${hex}">
+    <span class="chip" style="background:${chipBg};color:${chipFg};${kind === 'line' ? `border:3px solid ${hex}` : ''}">Aa</span>
+    <span class="info"><b>${name}</b><code>${v} · ${hex}</code><span class="use">${use}</span><span class="cr">${cr}</span></span></button>`;
+}
+function paintSwatches() { $('#swNeutral').innerHTML = NEUTRAL.map(swatch).join(''); $('#swSemantic').innerHTML = SEMANTIC.map(swatch).join(''); }
+
+/* ---------- 主題 ---------- */
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $$('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
+  paintSwatches();
+}
+setTheme(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+/* ---------- 自訂主色 ---------- */
+function checkAccent() {
+  const inp = $('#accHex'), msg = $('#accMsg'), prev = $('#accPreview');
+  const v = inp.value.trim();
+  if (!/^#[0-9a-f]{6}$/i.test(v)) { inp.setAttribute('aria-invalid', 'true'); msg.className = 'help err'; msg.textContent = '色碼格式應為 #RRGGBB，例如 #C0392B。'; return; }
+  const r = ratio('#FFFFFF', v);
+  prev.style.background = v;
+  if (r < 4.5) { inp.setAttribute('aria-invalid', 'true'); msg.className = 'help err'; msg.textContent = `白字在這個顏色上只有 ${r.toFixed(2)}:1，低於 4.5:1，按鈕文字會看不清楚，所以不套用。`; }
+  else { inp.removeAttribute('aria-invalid'); msg.className = 'help'; msg.textContent = `白字對比 ${r.toFixed(2)}:1，可以套用。`; }
+}
+$('#accHex').addEventListener('input', checkAccent); checkAccent();
+
+/* ---------- 間距尺規 ---------- */
+$('#ruler').innerHTML = [[4, '--s1', '圖示與文字之間'], [8, '--s2', '按鈕之間、欄位標題與輸入框'], [12, '--s3', '清單項目內距'], [16, '--s4', '表單欄位之間、段落上下'], [24, '--s5', '頁首上方、區塊之間'], [32, '--s6', '頁面左右留白'], [48, '--s7', '內容底部留白']]
+  .map(([n, v, u]) => `<div><span>${v} · ${n}px</span><i style="width:${n * 4}px"></i><small>${u}</small></div>`).join('');
+
+/* ---------- 彈出選單 ---------- */
+function closePops(except) { $$('[data-pop]').forEach(b => { if (b === except) return; b.setAttribute('aria-expanded', 'false'); $('#' + b.dataset.pop).hidden = true; }); }
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { const open = $$('[data-pop][aria-expanded="true"]')[0]; if (open) { closePops(); open.focus(); } }
+  const menu = e.target.closest && e.target.closest('.menu');
+  if (menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const items = $$('[role="menuitem"]', menu); const i = items.indexOf(e.target); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+});
+
+/* ---------- 朗讀 ---------- */
+function speak(text) {
+  if (!('speechSynthesis' in window)) { toast('這個瀏覽器不支援朗讀'); return; }
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.speak(u);
+}
+
+/* ---------- 點擊 ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target;
+  const pop = t.closest('[data-pop]');
+  if (pop) { const m = $('#' + pop.dataset.pop); const open = m.hidden; closePops(pop); m.hidden = !open; pop.setAttribute('aria-expanded', String(open)); if (open) { const f = m.querySelector('[role="menuitem"]'); if (f) f.focus(); } return; }
+  if (!t.closest('.pop')) closePops();
+  const th = t.closest('[data-theme-set]'); if (th) { setTheme(th.dataset.themeSet); return; }
+  const c = t.closest('[data-copy]');
+  if (c) { const hex = c.dataset.copy; try { await navigator.clipboard.writeText(hex); toast(`已複製 ${hex}`); } catch { toast(`色碼是 ${hex}（瀏覽器不允許自動複製，請手動選取）`); } return; }
+  const sp = t.closest('[data-speak]'); if (sp) { speak(sp.dataset.speak); return; }
+  const tg = t.closest('[data-toggle]'); if (tg) { tg.setAttribute('aria-pressed', String(tg.getAttribute('aria-pressed') !== 'true')); return; }
+  const sg = t.closest('[data-seg] button'); if (sg) { $$('button', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', String(b === sg))); return; }
+  if (t.closest('[data-close]')) $('#dlg').close();
+  const ts = t.closest('[data-toast]'); if (ts) { const m = ts.closest('.pop'); if (m) closePops(); toast(ts.dataset.toast, !!ts.dataset.undo); return; }
+  const pl = t.closest('[data-play]'); if (pl) play(pl.dataset.play);
+});
+$('#openDlg').addEventListener('click', () => $('#dlg').showModal());
+
+/* 欄位驗證 */
+$('#fCheck').addEventListener('click', () => {
+  const inp = $('#fText'), err = $('#fTextErr');
+  if (!inp.value.trim()) { inp.setAttribute('aria-invalid', 'true'); err.textContent = '請輸入原文，這是學習卡的正面內容。'; err.hidden = false; inp.focus(); }
+  else { inp.removeAttribute('aria-invalid'); err.hidden = true; toast('欄位都填好了'); }
+});
+$('#fText').addEventListener('input', e => { if (e.target.value.trim()) { e.target.removeAttribute('aria-invalid'); $('#fTextErr').hidden = true; } });
+
+/* 進度 */
+let practiced = 3;
+$('#progBtn').addEventListener('click', e => { practiced = practiced >= 30 ? 3 : practiced + 1; $('#progBar').style.transform = `scaleX(${practiced / 30})`; e.target.previousElementSibling.firstChild.textContent = `已練 ${practiced} / 30 句 `; });
+
+/* 分頁 */
+const TABTXT = { tb1: '清單＋詳情：左邊是學習卡清單，右邊是選中的學習卡。', tb2: '清單上方放搜尋、「待審閱 N」切換、復原／重做；「標為已確認」只在待審閱時出現。', tb3: '每張建議有「忽略／編輯後加入／加入」三個動作，另外提供「全部採用」。' };
+const tabs = $$('[role="tab"]');
+function selectTab(tb, focus) { tabs.forEach(b => { const on = b === tb; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }); const p = $('#tp'); p.textContent = TABTXT[tb.id]; p.setAttribute('aria-labelledby', tb.id); if (focus) tb.focus(); }
+tabs.forEach(b => {
+  b.addEventListener('click', () => selectTab(b));
+  b.addEventListener('keydown', e => { const i = tabs.indexOf(b); if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); selectTab(tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length], true); } });
+});
+
+/* 折疊區自動展開 */
+function vocabRule(fromKind) {
+  const d = $('#dVocab'), kind = $('#dKind').value, filled = $$('[data-vocab]').some(i => i.value.trim());
+  const shouldOpen = kind === 'word' || filled;
+  if (shouldOpen && fromKind) d.open = true;
+  $('#dReason').innerHTML = kind === 'word' ? '<b>單字卡</b>：詞彙欄位最常用到，自動展開。'
+    : filled ? '<b>已經有內容</b>：保持展開，避免以為資料不見了。'
+    : '<b>片語／句子卡且沒有內容</b>：預設收合，對話框比較短。點標題可以自己打開。';
+}
+$('#dKind').addEventListener('change', () => vocabRule(true));
+$$('[data-vocab]').forEach(i => i.addEventListener('input', () => vocabRule(false)));
+vocabRule(true);
+
+/* ---------- 動態示範 ---------- */
+const E_OUT = 'cubic-bezier(.2,.7,.2,1)', E_IN = 'cubic-bezier(.5,0,.8,.4)';
+const anim = (el, frames, opt) => RM ? null : el.animate(frames, opt);
+function play(k) {
+  if (k === 'pop') anim($('#mPop'), [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: E_OUT });
+  if (k === 'dlg') anim($('#mDlg'), [{ opacity: 0, transform: 'translateY(8px) scale(.99)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: E_OUT });
+  if (k === 'explain') anim($('#mExplain'), [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: E_OUT });
+  if (k === 'toast') {
+    const el = $('#mToast');
+    const a = anim(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: E_OUT });
+    if (a) a.onfinish = () => setTimeout(() => { const b = anim(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 150, easing: E_IN, fill: 'forwards' }); if (b) b.onfinish = () => setTimeout(() => b.cancel(), 400); }, 900);
+  }
+  if (k === 'state') {
+    const b = $('#mHoverBtn'), p = $('#mProg');
+    anim(b, [{ background: 'var(--surface)' }, { background: 'var(--surface-2)', offset: .5 }, { background: 'var(--surface)' }], { duration: 900, easing: E_OUT });
+    const to = p.style.transform === 'scaleX(0.8)' ? 'scaleX(0.2)' : 'scaleX(0.8)';
+    p.style.transform = to;
+  }
+}
+if (RM) $('#rmNote').hidden = false;
+
+/* ---------- 目錄：標出目前讀到的章節 ---------- */
+const links = $$('.toc a');
+const secs = links.map(a => document.querySelector(a.getAttribute('href')));
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (!en.isIntersecting) return;
+      links.forEach(a => a.removeAttribute('aria-current'));
+      const a = links[secs.indexOf(en.target)]; a.setAttribute('aria-current', 'true');
+      if (matchMedia('(max-width:1024px)').matches) { const ol = a.closest('ol'); ol.scrollTo({ left: a.parentElement.offsetLeft - ol.clientWidth / 2 + a.offsetWidth / 2, behavior: RM ? 'auto' : 'smooth' }); }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  secs.forEach(s => io.observe(s));
+}
+// 點目錄時立即標示（最後幾章捲不到頂端時也正確）
+links.forEach(a => a.addEventListener('click', () => { links.forEach(x => x.removeAttribute('aria-current')); a.setAttribute('aria-current', 'true'); }));
+})();
+</script>
+</body>
+</html>

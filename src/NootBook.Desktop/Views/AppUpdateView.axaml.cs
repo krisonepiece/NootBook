@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using NootBook.Desktop.Services;
@@ -55,7 +56,8 @@ public partial class AppUpdateView : UserControl
 #if VELOPACK
         version = Updater.Manager.CurrentVersion?.ToString() ?? version;
 #endif
-        VersionText.Text = string.Format(UiStrings.Get("UiUpdateCurrentVersion"), version);
+        VersionRow.Title = $"NootBook {version}";
+        AutomationProperties.SetName(VersionRow, string.Format(UiStrings.Get("UiUpdateCurrentVersion"), version));
 
 #if VELOPACK
         if (Updater.Manager.IsInstalled)
@@ -75,7 +77,13 @@ public partial class AppUpdateView : UserControl
             return;
         }
 #endif
-        Status.Text = UiStrings.Get("UiUpdateUnavailable");
+        ShowStatus(UiStrings.Get("UiUpdateUnavailable"));
+    }
+
+    private void ShowStatus(string? text, bool error = false)
+    {
+        VersionRow.Description = text;
+        VersionRow.IsError = error;
     }
 
 #if VELOPACK
@@ -101,7 +109,7 @@ public partial class AppUpdateView : UserControl
             if (await Updater.CheckAsync() is { } candidate)
                 ShowAvailable(candidate);
             else
-                Status.Text = UiStrings.Get("UiUpdateCurrent");
+                ShowStatus(UiStrings.Get("UiUpdateCurrent"));
         }
         catch (Exception exception)
         {
@@ -144,14 +152,14 @@ public partial class AppUpdateView : UserControl
         if (desktop.Windows.Count > 1 ||
             desktop.MainWindow?.DataContext is MainWindowViewModel { HasActiveNotebookJobs: true })
         {
-            Status.Text = UiStrings.Get("UiUpdateRestartBusy");
+            ShowStatus(UiStrings.Get("UiUpdateRestartBusy"), error: true);
             return;
         }
 
         try
         {
             if (!Program.RestartForUpdate(desktop, () => Updater.Manager.ApplyUpdatesAndRestart(target)))
-                Status.Text = UiStrings.Get("UiUpdateRestartBusy");
+                ShowStatus(UiStrings.Get("UiUpdateRestartBusy"), error: true);
         }
         catch (Exception exception)
         {
@@ -163,7 +171,7 @@ public partial class AppUpdateView : UserControl
     {
         available = candidate;
         DownloadUpdate.IsVisible = true;
-        Status.Text = string.Format(UiStrings.Get("UiUpdateAvailable"), candidate.TargetFullRelease.Version);
+        ShowStatus(string.Format(UiStrings.Get("UiUpdateAvailable"), candidate.TargetFullRelease.Version));
     }
 
     private void ShowReady(VelopackAsset target)
@@ -173,12 +181,12 @@ public partial class AppUpdateView : UserControl
         ready = target;
         DownloadUpdate.IsVisible = false;
         RestartUpdate.IsVisible = true;
-        Status.Text = string.Format(UiStrings.Get("UiUpdateReady"), target.Version);
+        ShowStatus(string.Format(UiStrings.Get("UiUpdateReady"), target.Version));
     }
 
     private void SetProgress(string status, bool indeterminate)
     {
-        Status.Text = UiStrings.Get(status);
+        ShowStatus(UiStrings.Get(status));
         UpdateProgress.IsIndeterminate = indeterminate;
         UpdateProgress.Value = 0;
         UpdateProgress.IsVisible = true;
@@ -193,8 +201,8 @@ public partial class AppUpdateView : UserControl
 
     private void ShowError(string status, Exception exception)
     {
-        Status.Text = UiStrings.Get(status);
-        DesktopDiagnostics.Failure(Status.Text, exception);
+        ShowStatus(UiStrings.Get(status), error: true);
+        DesktopDiagnostics.Failure(UiStrings.Get(status), exception);
     }
 #else
     private void OnCheckUpdate(object? sender, RoutedEventArgs e) { }

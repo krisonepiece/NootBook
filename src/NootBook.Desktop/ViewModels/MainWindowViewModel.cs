@@ -25,6 +25,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     private bool updatingLibrary;
     private int navigationVersion;
     private bool exportingFolder;
+    private string? busyStartMessage;
 
     /// <summary>Whether the library contains any notebooks before applying shelf filters.</summary>
     [ObservableProperty]
@@ -34,9 +35,13 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     [ObservableProperty]
     public partial LibraryEntry? RecentNotebook { get; private set; }
 
-    /// <summary>Local media name and playback time shown with the recent notebook.</summary>
+    /// <summary>Last playback position of the recent notebook's linked video ("上次看到 03:12 / 12:00"); null without a video.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecentDetail))]
     public partial string? RecentVideoLabel { get; private set; }
+
+    /// <summary>One line under the recent notebook's title: material, status and last position.</summary>
+    public string? RecentDetail => string.Join(" · ", new[] { RecentMaterialLabel, RecentVideoLabel }.Where(part => !string.IsNullOrEmpty(part)));
 
     internal async Task ContinueNotebookAsync(Func<NotebookViewModel, Guid, Task> showVideo) => await RunSafeAsync(async () =>
     {
@@ -85,12 +90,19 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     public partial string ShelfQuery { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasShelfCategory))]
     public partial LibraryFolder? ShelfCategory { get; set; }
+
+    /// <summary>Whether a category filter is applied (shows its clearable chip).</summary>
+    public bool HasShelfCategory => ShelfCategory is not null;
 
     [ObservableProperty]
     public partial int ShelfSort { get; set; }
 
     partial void OnShelfQueryChanged(string value) => RefreshShelf();
+
+    [RelayCommand]
+    private void ClearShelfKind() => SelectedShelfKindIndex = 0;
     partial void OnShelfCategoryChanged(LibraryFolder? value) => RefreshShelf();
     partial void OnShelfSortChanged(int value) => RefreshShelf();
 
@@ -361,6 +373,9 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     partial void OnCurrentPageChanging(ViewModelBase? value)
     {
         if (CurrentPage is not null) CurrentPage.PropertyChanged -= OnPageStatusChanged;
+        // Pinning, unpinning and reviewing change the due count shown in the sidebar.
+        if (CurrentPage is StudyLibraryViewModel or NotebookViewModel)
+            _ = RefreshReviewDueAsync();
         if (CurrentPage is StudyLibraryViewModel study)
             study.Leave();
         if (CurrentPage is NotebookViewModel notebook)
@@ -387,9 +402,28 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     private void OnPageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is null or "Message" or "Status" or "IsBusy" or "CurrentBatchLabel") RefreshWindowStatus();
+        if (!ReferenceEquals(sender, CurrentPage))
+            return;
+        // New page messages become toasts; while work runs they stay in the job bar, and the last one shows when it ends.
+        if (e.PropertyName is "Message" or "Status" && !IsWorking)
+            ShowToast(PageMessage);
+        if (e.PropertyName == nameof(NotebookViewModel.IsBusy) && sender is NotebookViewModel notebook)
+        {
+            if (notebook.IsBusy)
+                busyStartMessage = notebook.Message;
+            else if (notebook.Message != busyStartMessage)
+                ShowToast(notebook.Message);
+        }
+        if (e.PropertyName == nameof(StudyLibraryViewModel.RemainingDueCount) && sender is StudyLibraryViewModel { IsReview: true } review)
+            ReviewDueCount = review.RemainingDueCount;
     }
 
-    partial void OnStatusMessageChanged(string? value) => OnPropertyChanged(nameof(WindowStatus));
+    partial void OnStatusMessageChanged(string? value)
+    {
+        OnPropertyChanged(nameof(WindowStatus));
+        if (!IsWorking)
+            ShowToast(value);
+    }
 
     private void RefreshWindowStatus()
     {
@@ -448,8 +482,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             CurrentPage = null;
         await RefreshAsync();
         RefreshOrCloseOpenGroup();
-        StatusMessage = string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title, entry.Directory);
+        ShowUndoToast(string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title),
+            () => RestoreNotebookAsync(entry));
     });
+
+    private async Task RestoreNotebookAsync(LibraryEntry entry)
+    {
+        await services.Library.UpsertAsync(entry);
+        await RefreshAsync();
+        RefreshOrCloseOpenGroup();
+        ShowToast(UiStrings.Get("UiUndoCompleted"));
+    }
 
     partial void OnSelectedNotebookChanged(LibraryEntry? value)
     {
@@ -575,9 +618,9 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         var position = await Task.Run(() => services.Learning.LoadVideoPositionAsync(recent.NotebookId, link.SourceId, link.Sha256));
         if (ReferenceEquals(RecentNotebook, recent))
         {
-            var time = TimeSpan.FromMilliseconds(position.GetValueOrDefault());
-            RecentVideoLabel = string.Format(UiStrings.Get("UiVideoShelfPosition"), Path.GetFileName(link.Path),
-                DialogueItemViewModel.FormatTime(time));
+            var time = ClockLabel(position.GetValueOrDefault());
+            RecentVideoLabel = string.Format(UiStrings.Get("UiVideoShelfPosition"),
+                recent.DurationMs is > 0 and var total ? $"{time} / {ClockLabel(total)}" : time);
         }
     }
 

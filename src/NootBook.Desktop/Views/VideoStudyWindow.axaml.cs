@@ -31,6 +31,7 @@ internal partial class VideoStudyWindow : Window
     private double? rangeStart;
     private double? rangeEnd;
     private bool finiteLineLoop;
+    private bool shadowing;
     private (double End, bool AutoResume)? followRange;
     private bool followPaused;
     private bool buttonPaused = true;
@@ -48,17 +49,8 @@ internal partial class VideoStudyWindow : Window
     private bool closing;
     private bool closeAfterSave;
 
-    public static readonly StyledProperty<bool> ShowOriginalProperty =
-        AvaloniaProperty.Register<VideoStudyWindow, bool>(nameof(ShowOriginal), true);
-
     public static readonly StyledProperty<bool> ShowTranslationProperty =
         AvaloniaProperty.Register<VideoStudyWindow, bool>(nameof(ShowTranslation), true);
-
-    public bool ShowOriginal
-    {
-        get => GetValue(ShowOriginalProperty);
-        set => SetValue(ShowOriginalProperty, value);
-    }
 
     public bool ShowTranslation
     {
@@ -81,6 +73,8 @@ internal partial class VideoStudyWindow : Window
         PropertyChanged += OnStudyWindowPropertyChanged;
         AddHandler(PointerPressedEvent, OnStudyPointerPressed, RoutingStrategies.Tunnel);
         Transcript.AddHandler(ScrollViewer.ScrollChangedEvent, OnSubtitleViewportScrolled);
+        Transcript.ContainerPrepared += OnTranscriptContainerPrepared;
+        Transcript.ContainerClearing += OnTranscriptContainerClearing;
         MarkDifficult.IsVisible = learning is not null;
         Speed.Value = (decimal)this.preferences.VideoSpeed;
         RefreshVideoVolumeControl();
@@ -97,15 +91,30 @@ internal partial class VideoStudyWindow : Window
         var rememberedSource = sources.FirstOrDefault(source => source.Id == recent?.SourceId);
         unavailableSource = requestedSource is null && (sourceId is not null || dialogueId is not null);
         Sources.SelectedItem = requestedSource ?? rememberedSource ?? sources[0];
-        ToolTip.SetTip(PreviousLine, ShortcutLabel("UiVideoPreviousLine", "Ctrl+←"));
-        ToolTip.SetTip(NextLine, ShortcutLabel("UiVideoNextLine", "Ctrl+→"));
-        ToolTip.SetTip(PlayPauseButton, ShortcutLabel("UiVideoPlay", "Ctrl+Space"));
-        ToolTip.SetTip(PlayOriginal, ShortcutLabel("UiPlayOriginal", "Ctrl+J"));
+        ToolTip.SetTip(PreviousLine, ShortcutLabel("UiVideoPreviousLine", "←"));
+        ToolTip.SetTip(NextLine, ShortcutLabel("UiVideoNextLine", "→"));
+        ToolTip.SetTip(PlayPauseButton, ShortcutLabel("UiVideoPlay", UiStrings.Get("UiKeySpace")));
+        ToolTip.SetTip(PlayOriginal, ShortcutLabel("UiPlayOriginal", "R"));
+        ToolTip.SetTip(LoopLine, ShortcutLabel("UiVideoLoopLine", "L"));
+        ToolTip.SetTip(FollowLine, ShortcutLabel("UiVideoFollowLine", "F"));
+        ToolTip.SetTip(OpenSearch, ShortcutLabel("UiVideoSearch", "Ctrl+F"));
+        Avalonia.Automation.AutomationProperties.SetName(OpenSearch, UiStrings.Get("UiVideoSearch"));
+        ToolTip.SetTip(ShortcutHelp, ShortcutLabel("UiVideoShortcuts", "?"));
+        Avalonia.Automation.AutomationProperties.SetName(ShortcutHelp, UiStrings.Get("UiVideoShortcuts"));
+        InitializePlayerBar();
+        ApplySubtitleFontSizes();
         Opened += OnStudyOpened;
         OpenVideoSettings.IsVisible = MpvRuntimeInstaller.IsSupported && FindMpv() is null;
     }
 
-    public double SubtitleSize => preferences.SubtitleSize;
+    /// <summary>List font sizes follow the subtitle size preference; the current line is one step larger (design §2.3).</summary>
+    private void ApplySubtitleFontSizes()
+    {
+        double size = preferences.SubtitleSize;
+        Resources["VideoSubtitleFontSize"] = size;
+        Resources["VideoCurrentSubtitleFontSize"] = size + 1;
+        Resources["VideoTranslationFontSize"] = Math.Max(12, size - 2);
+    }
 
     private void OnPlaybackColumnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
@@ -127,7 +136,7 @@ internal partial class VideoStudyWindow : Window
         UpdateRelinkLabel();
         ClearSubtitleSelection();
         RefreshTranscript();
-        Status.Text = UiStrings.Get(source.Media?.Sha256 is { Length: > 0 } ? "UiVideoChoose" : "UiVideoUnverified");
+        Status.Text = source.Media?.Sha256 is { Length: > 0 } ? null : UiStrings.Get("UiVideoUnverified");
         UpdateSubtitleImportActions();
         if (IsVisible && !openingInitialSource)
         {
@@ -148,7 +157,8 @@ internal partial class VideoStudyWindow : Window
         if (FindMpv() is null)
             return;
         OpenVideoSettings.IsVisible = false;
-        Status.Text = UiStrings.Get("UiVideoMpvInstalled");
+        Status.Text = null;
+        ShowWindowToast(UiStrings.Get("UiVideoMpvInstalled"));
         if (pendingVideo is { } path)
             await OpenVideoAsync(path, token);
     });
@@ -231,10 +241,7 @@ internal partial class VideoStudyWindow : Window
             else
                 start = 0;
             token.ThrowIfCancellationRequested();
-            AudioTrack.ItemsSource = opened.AudioTracks;
-            AudioTrack.SelectedItem = opened.AudioTracks.FirstOrDefault(track => track.Selected);
-            AudioTrack.IsVisible = opened.AudioTracks.Count > 1;
-            AudioTrack.IsEnabled = opened.AudioTracks.Count > 1;
+            selectedAudioTrack = opened.AudioTracks.FirstOrDefault(track => track.Selected);
             SeekBar.IsVisible = double.IsFinite(opened.Duration) && opened.Duration > 0;
             SeekBar.Maximum = SeekBar.IsVisible ? opened.Duration : 1;
             openVideo = (source.Id, actual, path);
@@ -253,6 +260,7 @@ internal partial class VideoStudyWindow : Window
             requestedDialogue = null;
             pendingFingerprint = null;
             UpdateLineActions();
+            UpdatePracticedProgress();
             Title = $"{UiStrings.Get("UiVideoStudy")} — {Path.GetFileName(path)}";
             Status.Text = outsideVideo ? UiStrings.Get("UiVideoOutsideDuration") :
                 !string.IsNullOrEmpty(expected) ? null : UiStrings.Get("UiVideoUnverified");
@@ -291,7 +299,7 @@ internal partial class VideoStudyWindow : Window
         {
             DesktopDiagnostics.Failure(UiStrings.Get("UiVideoResumeFailed"), exception);
             if (!closing)
-                Status.Text = UiStrings.Get("UiVideoResumeFailed");
+                ShowWindowToast(UiStrings.Get("UiVideoResumeFailed"));
         }
     }
 
@@ -325,6 +333,7 @@ internal partial class VideoStudyWindow : Window
                     continue;
                 currentTime = played;
                 ShowPosition(TimeSpan.FromSeconds(played), current.Duration);
+                await UpdateSubtitleOverlayAsync(current, played, token);
                 if (followRange is { } range && played >= range.End)
                 {
                     await RunPlaybackActionAsync(async (activePlayer, actionToken) =>
@@ -343,7 +352,7 @@ internal partial class VideoStudyWindow : Window
                     continue;
                 }
 
-                if (followPaused || IsRecordingLine || IsSearching || pickingSubtitleLoop || CardQuote is not null ||
+                if (followPaused || IsRecordingLine || pickingSubtitleLoop || CardQuote is not null ||
                     FocusManager?.GetFocusedElement() is SubtitleTextBlock { IsSelectingWithPointer: true })
                     continue;
                 var position = TimeSpan.FromSeconds(played);
@@ -351,7 +360,8 @@ internal partial class VideoStudyWindow : Window
                 if (active is null || (Transcript.SelectedItem as VideoDialogue)?.Dialogue.Id == active.Dialogue.Id)
                     continue;
 
-                SelectLine(active.Dialogue.Id);
+                // While searching, the highlight follows playback but the list stays where the learner scrolled.
+                SelectLine(active.Dialogue.Id, scroll: !SearchOpen);
             }
         }
         catch (Exception ex)
@@ -372,6 +382,7 @@ internal partial class VideoStudyWindow : Window
         if (!followingPlayback)
             StopComparison();
         UpdateLineActions();
+        PlaceLineTools();
         if (!followingPlayback && Transcript.SelectedItem is VideoDialogue line)
         {
             if (pickingSubtitleLoop)
@@ -399,8 +410,6 @@ internal partial class VideoStudyWindow : Window
             : Array.FindLast(timeline, item => item.Dialogue.Start.TotalSeconds < reference);
         if (line is null)
             return Task.CompletedTask;
-        if (IsSearching)
-            SubtitleSearch.Text = "";
         SelectLine(line.Dialogue.Id);
         return JumpAsync(line);
     }
@@ -413,7 +422,7 @@ internal partial class VideoStudyWindow : Window
         var label = UiStrings.Get(paused ? "UiVideoPlay" : "UiVideoPause");
         PlayPauseIcon.Data = (Avalonia.Media.Geometry?)this.FindResource(paused ? "IconPlay" : "IconPause");
         Avalonia.Automation.AutomationProperties.SetName(PlayPauseButton, label);
-        ToolTip.SetTip(PlayPauseButton, $"{label} (Ctrl+Space)");
+        ToolTip.SetTip(PlayPauseButton, $"{label} ({UiStrings.Get("UiKeySpace")})");
     }
 
     private Task TogglePauseAsync() => RunPlaybackActionAsync(async (current, token) =>
@@ -506,22 +515,37 @@ internal partial class VideoStudyWindow : Window
             ((NumericUpDown)sender!).Value = e.OldValue ?? (decimal)preferences.VideoSpeed;
     }
 
-    private async void OnAudioTrackChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (AudioTrack.SelectedItem is MpvAudioTrack track)
-            await RunCommandAsync("set_property", "aid", track.Id);
-    }
+    private async void OnLoopLine(object? sender, RoutedEventArgs e) => await ToggleLineLoopAsync();
 
-    private async void OnLoopLine(object? sender, RoutedEventArgs e)
+    private async void OnFollowLine(object? sender, RoutedEventArgs e) => await ToggleFollowLineAsync();
+
+    private bool IsLoopingLine => rangeStart.HasValue && lastLoopCue is null && !pickingSubtitleLoop;
+
+    private bool IsFollowingLine => shadowing && (followRange is not null || followPaused);
+
+    /// <summary>循環 (L) and 跟讀 (F) are toggles: a second press clears the range and keeps playing.</summary>
+    private async Task ToggleLineLoopAsync()
     {
         StopComparison();
-        await PlayLineAsync(loop: true);
+        if (IsLoopingLine)
+            await RunPlaybackActionAsync(ClearRangeAsync, changesPosition: true);
+        else
+            await PlayLineAsync(loop: true);
     }
 
-    private async void OnFollowLine(object? sender, RoutedEventArgs e)
+    private async Task ToggleFollowLineAsync()
     {
         StopComparison();
-        await PlayLineAsync(loop: false);
+        if (IsFollowingLine)
+            await RunPlaybackActionAsync(ClearRangeAsync, changesPosition: true);
+        else
+            await PlayLineAsync(loop: false);
+    }
+
+    private void RefreshLineToolStates()
+    {
+        SetToolLabel(LoopLine, UiStrings.Get("UiVideoLoopLine"), IsLoopingLine, ShortcutLabel("UiVideoLoopLine", "L"));
+        SetToolLabel(FollowLine, UiStrings.Get("UiVideoFollowLine"), IsFollowingLine, ShortcutLabel("UiVideoFollowLine", "F"));
     }
 
     private Task PlayLineAsync(bool loop, bool autoResume = true) => RunPlaybackActionAsync(async (current, token) =>
@@ -546,7 +570,9 @@ internal partial class VideoStudyWindow : Window
         rangeEnd = loop ? end : null;
         finiteLineLoop = loop && preferences.SentencePlayCount > 0;
         followRange = loop ? null : (end, autoResume && preferences.FollowPauseSeconds > 0);
+        shadowing = !loop && autoResume;
         UpdateRangeUi(loop ? "UiVideoLooping" : "UiVideoFollowing", start, end);
+        MarkPracticed(line);
         await current.CommandAsync(token, "set_property", "pause", false);
     }, changesPosition: true);
 
@@ -565,6 +591,7 @@ internal partial class VideoStudyWindow : Window
         rangeStart = rangeEnd = null;
         finiteLineLoop = false;
         followRange = null;
+        shadowing = false;
         UpdateRangeUi();
     }
 
@@ -572,13 +599,15 @@ internal partial class VideoStudyWindow : Window
     {
         UpdateLoopTrack();
         SetRangeStatus(label is null ? null : string.Format(UiStrings.Get(label),
-            times.Select(seconds => (object)VideoDialogue.FormatTimestamp(TimeSpan.FromSeconds(seconds), milliseconds: true)).ToArray()));
+            times.Select(seconds => (object)VideoDialogue.FormatTimestamp(TimeSpan.FromSeconds(seconds))).ToArray()));
     }
 
     private void SetRangeStatus(string? message)
     {
         ClearRange.IsEnabled = ClearRange.IsVisible = rangeStart.HasValue;
-        RangeStatus.Text = message;
+        // Multi-line loops explain themselves in the banner above the subtitles.
+        RangeStatus.Text = pickingSubtitleLoop || lastLoopCue is not null ? null : message;
+        RefreshLineToolStates();
     }
 
     private Task JumpAsync(VideoDialogue line) => SeekAsync(line.Dialogue.Start.TotalSeconds);
@@ -652,12 +681,14 @@ internal partial class VideoStudyWindow : Window
         pendingSeek = null;
         PlaybackControls.IsEnabled = false;
         RefreshPlaybackButton(paused: true);
-        AudioTrack.IsVisible = false;
+        selectedAudioTrack = null;
+        overlayText = null;
         PlaybackPosition.Text = null;
         Transcript.SelectedItem = null;
         UpdateLineActions();
         UpdateRangeUi();
         UpdateSubtitleImportActions();
+        UpdatePracticedProgress();
     }
 
     private async Task<long?> LoadPositionAsync(Guid source, string sha256, CancellationToken token)
@@ -740,9 +771,10 @@ internal partial class VideoStudyWindow : Window
     }
 }
 
-internal sealed record VideoDialogue(Dialogue Dialogue, string? MatchPreview = null, string? LoopMarker = null)
+/// <summary>A subtitle row; the flags drive the three list markings (design §2.3).</summary>
+internal sealed record VideoDialogue(Dialogue Dialogue, string? LoopMarker = null, bool InLoop = false, bool IsLoopEdge = false,
+    string? Query = null, bool IsHit = false)
 {
-    public bool HasMatchPreview => MatchPreview is not null;
     public bool HasLoopMarker => LoopMarker is not null;
     public string Timestamp => FormatTimestamp(Dialogue.Start);
     public string Original => Dialogue.OriginalText;
@@ -751,11 +783,10 @@ internal sealed record VideoDialogue(Dialogue Dialogue, string? MatchPreview = n
     // List items use this as their accessible name.
     public override string ToString() => Translation is null ? $"{Timestamp} {Original}" : $"{Timestamp} {Original} {Translation}";
 
-    internal static string FormatTimestamp(TimeSpan position, bool milliseconds = false)
-    {
-        var time = $"{(int)position.TotalHours:00}:{position.Minutes:00}:{position.Seconds:00}";
-        return milliseconds ? $"{time}.{position.Milliseconds:000}" : time;
-    }
+    /// <summary>mm:ss, or h:mm:ss past the first hour (design §3).</summary>
+    internal static string FormatTimestamp(TimeSpan position) => position.TotalHours >= 1
+        ? $"{(int)position.TotalHours}:{position.Minutes:00}:{position.Seconds:00}"
+        : $"{position.Minutes:00}:{position.Seconds:00}";
 }
 
 internal sealed class VideoSurface : NativeControlHost
