@@ -265,56 +265,6 @@ public partial class StudyLibraryViewModel
     /// <summary>Whether the round recorded self-assessed answers.</summary>
     public bool HasAssessedPractice => round?.Attempts.Any(a => a.Outcome != PracticeOutcome.Viewed) == true;
 
-    /// <summary>Private note for the currently selected pin.</summary>
-    [ObservableProperty]
-    public partial string PinNote { get; set; } = "";
-
-    /// <summary>Whether the selected pin's note is ready to edit.</summary>
-    [ObservableProperty]
-    public partial bool PinNoteReady { get; private set; }
-
-    partial void OnSelectedPinChanged(StudyResult? value)
-    {
-        ReadAloudCancelCommand.Execute(null);
-        if (IsPins)
-            services.AudioPlayer.Stop();
-        if (IsPins)
-            _ = LoadPinNoteAsync(value);
-    }
-
-    private async Task LoadPinNoteAsync(StudyResult? item)
-    {
-        PinNoteReady = false;
-        PinNote = "";
-        if (item is not { Entry: var card })
-            return;
-
-        try
-        {
-            var note = await Task.Run(() => services.Learning.LoadCardNoteAsync(card.NotebookId, card.ItemId));
-            if (!active || !ReferenceEquals(SelectedPin, item))
-                return;
-            PinNote = note?.Note ?? "";
-            PinNoteReady = note?.IsPinned == true;
-        }
-        catch (Exception exception)
-        {
-            if (active && ReferenceEquals(SelectedPin, item))
-                Status = UiStrings.Get("UiStudyFailed");
-            DesktopDiagnostics.Failure("Could not load the pin note.", exception);
-        }
-    }
-
-    [RelayCommand]
-    private Task SavePinNoteAsync() => RunAsync(async () =>
-    {
-        if (SelectedPin is not { Entry: var card } || !PinNoteReady)
-            return;
-        var note = PinNote;
-        await Task.Run(() => services.Learning.SaveCardNoteAsync(card.NotebookId, card.ItemId, note));
-        Status = UiStrings.Get("UiNoteSaved");
-    });
-
     private async Task LoadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
     {
         practiceCards = await Task.Run(async () => StudyResult.WithLinkedMedia(await cards.ListAsync(library)));
@@ -346,7 +296,7 @@ public partial class StudyLibraryViewModel
             var progress = ReviewScheduler.GetProgress(await services.Learning.LoadReviewsAsync(), TimeZoneInfo.Local);
             todayProgress = progress;
             var day = ReviewScheduler.LocalDay(DateTimeOffset.UtcNow, TimeZoneInfo.Local);
-            var due = pins.Where(p => !progress.TryGetValue((p.NotebookId, p.CardId), out var state) || state.DueOn <= day)
+            var due = pins.Where(p => p.IsReviewScheduled && (!progress.TryGetValue((p.NotebookId, p.CardId), out var state) || state.DueOn <= day))
                 .Select(p => (p.NotebookId, p.CardId)).ToHashSet();
             todayReviews = due.ToDictionary(key => key, key => progress.GetValueOrDefault(key)?.LastReview.Id);
             practiceCards = practiceCards.OrderByDescending(c => due.Contains((c.Entry.NotebookId, c.Entry.ItemId))).ToArray();

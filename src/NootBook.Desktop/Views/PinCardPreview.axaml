@@ -3,136 +3,98 @@
              xmlns:domain="using:NootBook.Domain.Notebooks"
              xmlns:views="using:NootBook.Desktop.Views"
              x:Class="NootBook.Desktop.Views.PinCardPreview" x:DataType="domain:PinCard">
+    <!-- Study card detail (design §8): one continuous document, sections separated by dividers, empty ones hidden. -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="12" Margin="4,4,24,4">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock x:Name="CardKindLabel" Classes="sectionLabel" />
-                    <TextBlock Text="{Binding Level}" Classes="sectionLabel" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Classes="cardTool" Click="OnEdit" ToolTip.Tip="{DynamicResource UiEdit}" AutomationProperties.Name="{DynamicResource UiEdit}">
-                    <PathIcon Data="{StaticResource IconEdit}" Width="16" Height="16" />
+        <StackPanel x:Name="Document" MaxWidth="720" HorizontalAlignment="Left" Margin="32,20,32,48"
+                    AutomationProperties.Name="{DynamicResource UiCardDetail}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                <Button x:Name="BackButton" Classes="toolIcon small" Click="OnBack" Margin="-6,0,0,0"
+                        IsVisible="{Binding $parent[views:ListDetailPanel].IsSingleColumn, FallbackValue=False}"
+                        ToolTip.Tip="{DynamicResource UiBackToList}" AutomationProperties.Name="{DynamicResource UiBackToList}">
+                    <PathIcon Data="{StaticResource IconBack}" />
                 </Button>
-                <Button Classes="cardTool" Click="OnDelete" ToolTip.Tip="{DynamicResource UiDelete}" AutomationProperties.Name="{DynamicResource UiDelete}">
-                    <PathIcon Data="{StaticResource IconTrash}" Width="16" Height="16" />
-                </Button>
-                <Button x:Name="ExpandButton" Classes="cardTool" Click="OnExpand"
-                        ToolTip.Tip="{DynamicResource UiExpand}" AutomationProperties.Name="{DynamicResource UiExpand}">
-                    <PathIcon Data="{StaticResource IconExpand}" Width="16" Height="16" />
-                </Button>
+                <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                    <Border Classes="tag"><TextBlock x:Name="CardKindLabel" /></Border>
+                    <Border Classes="tag outline"><TextBlock x:Name="CardLevelLabel" /></Border>
+                </WrapPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                    <Button Classes="cardTool" Click="OnEdit" ToolTip.Tip="{DynamicResource UiEdit}" AutomationProperties.Name="{DynamicResource UiEdit}">
+                        <PathIcon Data="{StaticResource IconEdit}" />
+                    </Button>
+                    <Button Classes="cardTool" Click="OnDelete" ToolTip.Tip="{DynamicResource UiDelete}" AutomationProperties.Name="{DynamicResource UiDelete}">
+                        <PathIcon Data="{StaticResource IconTrash}" />
+                    </Button>
                 </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="4">
-                    <WrapPanel ItemSpacing="10" LineSpacing="4">
-                        <TextBlock Text="{Binding Text}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <Border Classes="partOfSpeech" VerticalAlignment="Center"
-                                IsVisible="{Binding Vocabulary.PartOfSpeech, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"
-                                ToolTip.Tip="{DynamicResource UiPartOfSpeech}">
-                            <TextBlock Text="{Binding Vocabulary.PartOfSpeech, FallbackValue=''}" TextWrapping="Wrap" MaxWidth="180" />
-                        </Border>
-                    </WrapPanel>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                <WrapPanel ItemSpacing="10" LineSpacing="4" VerticalAlignment="Top">
+                    <SelectableTextBlock Text="{Binding Text}" FontFamily="{DynamicResource DisplayFontFamily}" FontSize="32"
+                                         FontWeight="SemiBold" LineHeight="44" TextWrapping="Wrap" />
+                    <Border Classes="partOfSpeech" Margin="0,6,0,0" VerticalAlignment="Top" IsVisible="False" x:Name="PartOfSpeechTag"
+                            ToolTip.Tip="{DynamicResource UiPartOfSpeech}" Focusable="True"
+                            AutomationProperties.HelpText="{DynamicResource UiPartOfSpeech}">
+                        <TextBlock x:Name="PartOfSpeechLabel" TextWrapping="Wrap" MaxWidth="180" />
+                    </Border>
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,2,0,0">
+                    <views:SpeechPlaybackControl x:Name="SpeechPlayback" Text="{Binding Text}" Label="{DynamicResource UiSpeakText}" />
                     <Button x:Name="PinButton" Classes="actionIcon" Click="OnPinClick" IsVisible="False" IsEnabled="False"
                             ToolTip.Tip="{DynamicResource UiPin}" AutomationProperties.Name="{DynamicResource UiPin}">
-                        <Panel Width="20" Height="20">
-                            <PathIcon x:Name="UnpinnedMark" Data="{StaticResource IconStarOutline}" Width="18" Height="18" />
-                            <PathIcon x:Name="PinnedMark" Data="{StaticResource IconStarFilled}" Width="18" Height="18" IsVisible="False" />
+                        <Panel>
+                            <PathIcon x:Name="UnpinnedMark" Data="{StaticResource IconStarOutline}" />
+                            <PathIcon x:Name="PinnedMark" Data="{StaticResource IconStarFilled}" Foreground="{DynamicResource HitBrush}" IsVisible="False" />
                         </Panel>
                     </Button>
-                    <views:SpeechPlaybackControl x:Name="SpeechPlayback" Text="{Binding Text}" Label="{DynamicResource UiSpeakText}" />
                 </StackPanel>
             </Grid>
-            <TextBlock x:Name="PinStatus" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="DictionaryFormLine" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="False">
+                <Run Text="{DynamicResource UiHeadword}" FontSize="13" Foreground="{DynamicResource TertiaryTextBrush}" />
+                <Run Text=" " />
+                <Run x:Name="DictionaryFormText" FontSize="16" />
+            </TextBlock>
+            <SelectableTextBlock Text="{Binding Meaning}" FontSize="20" LineHeight="30" TextWrapping="Wrap" Margin="0,8,0,24"
+                                 IsVisible="{Binding Meaning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock x:Name="PinStatus" Classes="caption" TextWrapping="Wrap" IsVisible="False" Margin="0,0,0,8"
+                       AutomationProperties.LiveSetting="Polite" />
 
-            <Border Classes="studySection" IsVisible="{Binding Meaning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Classes="sectionLabel" Text="{DynamicResource UiMeaning}" />
-                        <TextBlock Text="{Binding Meaning}" TextWrapping="Wrap" FontSize="14" />
+            <views:CardDocument x:Name="Body" Card="{Binding}" />
+
+            <Border x:Name="SourceSection" Classes="studySection" IsVisible="False">
+                <views:DocRow>
+                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiSourceLines}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="2">
+                        <SelectableTextBlock x:Name="SourceText" FontSize="16" LineHeight="25" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SourceMeta" Classes="caption mono" TextWrapping="Wrap" />
                     </StackPanel>
-                </Grid>
-            </Border>
-            <Border Classes="studySection" IsVisible="{Binding Example, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Classes="sectionLabel" Text="{DynamicResource UiExample}" />
-                        <TextBlock Text="{Binding Example}" TextWrapping="Wrap" FontSize="16" />
-                    </StackPanel>
-                    <views:SpeechPlaybackControl Grid.Column="1" x:Name="ExamplePlayback" Text="{Binding Example}" Label="{DynamicResource UiSpeakExample}" VerticalAlignment="Top" />
-                </Grid>
-            </Border>
-            <Border Classes="studySection">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Text="{DynamicResource UiSource}" Classes="sectionLabel" />
-                        <TextBlock x:Name="SourceLabel" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <Button x:Name="SourceButton" Classes="actionIcon" Click="OnSource"
-                            ToolTip.Tip="{DynamicResource UiGoSource}" AutomationProperties.Name="{DynamicResource UiGoSource}">
-                        <PathIcon Data="{StaticResource IconGoSource}" Width="20" Height="20" />
-                    </Button>
-                    <Button x:Name="AudioButton" Classes="actionIcon" Click="OnAudio"
-                            ToolTip.Tip="{DynamicResource UiPlayOriginal}" AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
-                        <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
-                    </Button>
-                    <Button x:Name="VideoSourceButton" Classes="actionIcon" Click="OnVideoSource" IsVisible="False"
-                            ToolTip.Tip="{DynamicResource UiVideoReturnToLine}" AutomationProperties.Name="{DynamicResource UiVideoReturnToLine}">
-                        <PathIcon Data="{StaticResource IconVideoStudy}" Width="18" Height="18" />
-                    </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
-            <StackPanel x:Name="AdvancedDetails" Spacing="12">
-                <StackPanel Spacing="12">
-            <Border Classes="studySection" IsVisible="{Binding DictionaryForm, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Classes="sectionLabel" Text="{DynamicResource UiHeadword}" />
-                        <TextBlock Text="{Binding DictionaryForm}" TextWrapping="Wrap" FontSize="14" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-            <views:VocabularyPreview Details="{Binding Vocabulary}" />
-            <Border Classes="studySection" IsVisible="{Binding Usage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Classes="sectionLabel" Text="{DynamicResource UiUsage}" />
-                        <TextBlock Text="{Binding Usage}" TextWrapping="Wrap" FontSize="14" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-            <Border Classes="studySection" IsVisible="{Binding Pattern, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="5">
-                        <TextBlock Classes="sectionLabel" Text="{DynamicResource UiPattern}" />
-                        <TextBlock Text="{Binding Pattern}" TextWrapping="Wrap" FontSize="14" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-                </StackPanel>
-            </StackPanel>
-            <Border x:Name="NotesSection" Classes="studySection" Padding="20,16" IsVisible="False">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiPersonalNotes}" />
-                    <TextBox x:Name="NoteInput" Classes="personalNote" AutomationProperties.Name="{DynamicResource UiPersonalNotes}"
-                             AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000"
-                             IsEnabled="False" />
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                        <Button x:Name="SaveNoteButton" Click="OnSaveNote" IsEnabled="False" ToolTip.Tip="{DynamicResource UiSaveNote}" AutomationProperties.Name="{DynamicResource UiSaveNote}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <PathIcon Data="{StaticResource IconSave}" Width="18" Height="18" VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource UiSaveNote}" VerticalAlignment="Center" />
-                            </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+                        <Button x:Name="AudioButton" Classes="cardTool" Click="OnAudio"
+                                ToolTip.Tip="{DynamicResource UiPlayOriginal}" AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
+                            <PathIcon Data="{StaticResource IconRefresh}" />
                         </Button>
-                        <TextBlock Grid.Column="1" x:Name="NoteStatus" TextWrapping="Wrap" VerticalAlignment="Center"
-                                   IsVisible="{Binding Text, ElementName=NoteStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                   AutomationProperties.LiveSetting="Polite" />
-                    </Grid>
-                </StackPanel>
+                        <ContentControl x:Name="SourceExtraHost" Content="{Binding SourceExtra, RelativeSource={RelativeSource AncestorType=views:PinCardPreview}}" />
+                        <Button x:Name="SourceButton" Classes="cardTool" Click="OnSource"
+                                ToolTip.Tip="{DynamicResource UiVideoReturnToLine}" AutomationProperties.Name="{DynamicResource UiVideoReturnToLine}">
+                            <PathIcon Data="{StaticResource IconGoSource}" />
+                        </Button>
+                        <Button x:Name="VideoSourceButton" Classes="cardTool" Click="OnVideoSource" IsVisible="False"
+                                ToolTip.Tip="{DynamicResource UiOpenInVideo}" AutomationProperties.Name="{DynamicResource UiOpenInVideo}">
+                            <PathIcon Data="{StaticResource IconVideoStudy}" />
+                        </Button>
+                    </StackPanel>
+                </views:DocRow>
+            </Border>
+
+            <Border x:Name="NotesSection" Classes="studySection" IsVisible="False">
+                <views:DocRow>
+                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiPersonalNotes}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="4">
+                        <TextBox x:Name="NoteInput" Classes="personalNote" AutomationProperties.Name="{DynamicResource UiPersonalNotes}"
+                                 PlaceholderText="{DynamicResource UiNotePlaceholder}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsEnabled="False"
+                                 TextChanged="OnNoteChanged" LostFocus="OnNoteLostFocus" />
+                        <TextBlock x:Name="NoteStatus" Classes="caption" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </views:DocRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

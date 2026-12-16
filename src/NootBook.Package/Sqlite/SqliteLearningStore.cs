@@ -178,6 +178,11 @@ public sealed partial class SqliteLearningStore(string? path = null)
                     card_id TEXT NOT NULL,
                     PRIMARY KEY (notebook_id, card_id)
                 );
+                CREATE TABLE IF NOT EXISTS review_exclusion (
+                    notebook_id TEXT NOT NULL,
+                    card_id TEXT NOT NULL,
+                    PRIMARY KEY (notebook_id, card_id)
+                );
                 CREATE TABLE IF NOT EXISTS practice_round (slot TEXT PRIMARY KEY, state TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS practice_attempt (id TEXT PRIMARY KEY, result TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS difficult_dialogue (
@@ -230,4 +235,8 @@ public sealed partial class SqliteLearningStore(string? path = null)
 public sealed record LearningNote(bool IsPinned, string Note);
 
 /// <summary>A personal reference to a local PinCard. Older pins have no recorded pin date.</summary>
-public sealed record MyPin(Guid NotebookId, Guid CardId, DateTimeOffset? PinnedAt);
+public sealed record MyPin(Guid NotebookId, Guid CardId, DateTimeOffset? PinnedAt)
+{
+    /// <summary>Whether the pin takes part in scheduled review. Pins are scheduled unless the learner turned it off.</summary>
+    public bool IsReviewScheduled { get; init; } = true;
+}

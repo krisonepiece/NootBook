@@ -1,63 +1,133 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
-using NootBook.Desktop.ViewModels;
 using NootBook.Desktop.Services;
+using NootBook.Desktop.ViewModels;
 using NootBook.Domain.Notebooks;
 
 namespace NootBook.Desktop.Views;
 
-/// <summary>Reusable reading view for a saved card.</summary>
+/// <summary>Reading view for a saved card in the notebook's 學習卡 tab.</summary>
 public partial class PinCardPreview : UserControl
 {
+    /// <summary>Extra action placed among the source-line buttons (the notebook adds 調整音檔範圍 there).</summary>
+    public static readonly StyledProperty<Control?> SourceExtraProperty =
+        AvaloniaProperty.Register<PinCardPreview, Control?>(nameof(SourceExtra));
+
+    private readonly DispatcherTimer noteTimer = new() { Interval = StudyLibraryViewModel.NoteAutosaveDelay };
     private NotebookViewModel? notebook;
+    private ListDetailPanel? layout;
     private bool isPinned;
+    private bool loadingNote;
+    private PinCard? noteCard;
 
     /// <summary>Creates the preview.</summary>
-    public PinCardPreview() => InitializeComponent();
+    public PinCardPreview()
+    {
+        InitializeComponent();
+        noteTimer.Tick += (_, _) => _ = SaveNoteAsync();
+    }
+
+    /// <summary>Extra action placed among the source-line buttons.</summary>
+    public Control? SourceExtra { get => GetValue(SourceExtraProperty); set => SetValue(SourceExtraProperty, value); }
 
     /// <inheritdoc />
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         notebook ??= this.FindAncestorOfType<NotebookView>()?.DataContext as NotebookViewModel;
+        layout = this.FindAncestorOfType<ListDetailPanel>();
+        if (layout is not null)
+            layout.PropertyChanged += OnLayoutChanged;
+        UpdateMargin();
         RefreshCard();
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _ = SaveNoteAsync();
+        if (layout is not null)
+            layout.PropertyChanged -= OnLayoutChanged;
+        layout = null;
     }
 
     /// <inheritdoc />
     protected override void OnDataContextChanged(EventArgs e)
     {
+        _ = SaveNoteAsync();
         base.OnDataContextChanged(e);
         if (this.IsAttachedToVisualTree())
             RefreshCard();
     }
 
+    private void OnLayoutChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == ListDetailPanel.IsSingleColumnProperty)
+            UpdateMargin();
+    }
+
+    // §5.3: at ≤900px the detail fills the window, with 16px side margins.
+    private void UpdateMargin() => Document.Margin = layout?.IsSingleColumn == true ? new Thickness(16, 12, 16, 32) : new Thickness(32, 20, 32, 48);
+
     private async void RefreshCard()
     {
         PinButton.IsVisible = false;
         PinStatus.IsVisible = false;
-        VideoSourceButton.IsVisible = false;
         if (notebook is null || DataContext is not PinCard card)
             return;
         SpeechPlayback.Model = notebook;
-        ExamplePlayback.Model = notebook;
-        AdvancedDetails.IsVisible = card.Vocabulary is not null ||
-            new[] { card.DictionaryForm, card.Usage, card.Pattern }.Any(value => !string.IsNullOrWhiteSpace(value));
-        SourceLabel.Text = notebook.SourceStatus(card);
-        CardKindLabel.Text = UiStrings.Get(card.Kind switch { "word" => "UiWord", "sentence" => "UiSentence", _ => "UiPhrase" });
-        SourceButton.IsVisible = notebook.HasCurrentSource(card);
-        VideoSourceButton.IsVisible = OperatingSystem.IsWindows() && card.SourceIds.Count > 0;
-        AudioButton.IsVisible = notebook.HasSavedAudio(card);
+        Body.Model = notebook;
+        CardKindLabel.Text = CardDocument.KindLabel(card.Kind);
+        CardLevelLabel.Text = NotebookViewModel.SavedCardLevel(card.Level) ?? UiStrings.Get("UiUnratedLevel");
+        PartOfSpeechLabel.Text = CardDocument.PartOfSpeechLabel(card.Vocabulary?.PartOfSpeech);
+        PartOfSpeechTag.IsVisible = PartOfSpeechLabel.Text is not null;
+        DictionaryFormText.Text = CardDocument.DistinctDictionaryForm(card);
+        DictionaryFormLine.IsVisible = DictionaryFormText.Text is not null;
+        ShowSource(notebook, card);
         ShowPin(false);
-        NoteInput.IsEnabled = false;
-        SaveNoteButton.IsEnabled = false;
+        loadingNote = true;
         NoteInput.Text = "";
+        loadingNote = false;
+        NoteInput.IsEnabled = false;
         NoteStatus.Text = "";
         if (notebook.HasLearningStore)
             await LoadPinAsync(notebook, card);
     }
+
+    private void ShowSource(NotebookViewModel model, PinCard card)
+    {
+        var span = model.SourceSpan(card);
+        var hasAudio = model.HasSavedAudio(card);
+        // Cards without a source line (typed in by hand) have nothing to show here unless they keep their own clip.
+        SourceSection.IsVisible = span is not null || card.SourceIds.Count > 0 || hasAudio;
+        if (span is not null)
+        {
+            SourceText.Text = span.Text;
+            var time = span.End > span.Start && card.SourceIds.Count > 1
+                ? $"{FormatTime(span.Start)} – {FormatTime(span.End)}" : FormatTime(span.Start);
+            SourceMeta.Text = string.IsNullOrWhiteSpace(span.Translation) ? time : $"{time} · {span.Translation}";
+        }
+        else
+        {
+            SourceText.Text = model.SourceStatus(card);
+            SourceMeta.Text = card.SourceIds.Count > 0 ? UiStrings.Get("UiStaleSourceHelp") : "";
+        }
+        SourceMeta.IsVisible = !string.IsNullOrEmpty(SourceMeta.Text);
+        AudioButton.IsVisible = hasAudio;
+        SourceButton.IsVisible = span is not null;
+        VideoSourceButton.IsVisible = OperatingSystem.IsWindows() && span is not null;
+        SourceExtraHost.IsVisible = span is not null;
+    }
+
+    /// <summary>mm:ss, or h:mm:ss past an hour (design §3).</summary>
+    internal static string FormatTime(TimeSpan time) => time.TotalHours >= 1
+        ? time.ToString(@"h\:mm\:ss") : $"{(int)time.TotalMinutes:00}:{time.Seconds:00}";
 
     private async Task LoadPinAsync(NotebookViewModel model, PinCard card)
     {
@@ -69,15 +139,17 @@ public partial class PinCardPreview : UserControl
             if (ReferenceEquals(DataContext, card))
             {
                 ShowPin(note?.IsPinned == true);
+                loadingNote = true;
                 NoteInput.Text = note?.Note ?? "";
+                loadingNote = false;
                 NoteInput.IsEnabled = note?.IsPinned == true;
-                SaveNoteButton.IsEnabled = note?.IsPinned == true;
                 PinButton.IsEnabled = true;
                 PinStatus.IsVisible = false;
             }
         }
         catch (Exception exception)
         {
+            loadingNote = false;
             if (ReferenceEquals(DataContext, card))
                 ShowPinError(exception);
         }
@@ -90,10 +162,7 @@ public partial class PinCardPreview : UserControl
         PinnedMark.IsVisible = value;
         NotesSection.IsVisible = value;
         if (!value)
-        {
             NoteInput.IsEnabled = false;
-            SaveNoteButton.IsEnabled = false;
-        }
         var action = UiStrings.Get(value ? "UiUnpin" : "UiPin");
         AutomationProperties.SetName(PinButton, action);
         ToolTip.SetTip(PinButton, action);
@@ -118,6 +187,7 @@ public partial class PinCardPreview : UserControl
             await notebook.SetCardPinnedAsync(card, pinned);
             if (ReferenceEquals(DataContext, card))
                 await LoadPinAsync(notebook, card);
+            ToastService.Show(UiStrings.Get(pinned ? "UiPinned" : "UiUnpinned"));
         }
         catch (Exception exception)
         {
@@ -131,37 +201,47 @@ public partial class PinCardPreview : UserControl
         }
     }
 
-    private async void OnSaveNote(object? sender, RoutedEventArgs e)
+    private void OnNoteChanged(object? sender, TextChangedEventArgs e)
     {
-        if (notebook is null || DataContext is not PinCard card)
+        if (loadingNote || !NoteInput.IsEnabled || DataContext is not PinCard card)
             return;
-        SaveNoteButton.IsEnabled = false;
+        noteCard = card;
+        NoteStatus.Text = "";
+        noteTimer.Stop();
+        noteTimer.Start();
+    }
+
+    private void OnNoteLostFocus(object? sender, FocusChangedEventArgs e) => _ = SaveNoteAsync();
+
+    // Notes save on their own after typing pauses, when focus leaves, and before another card is shown.
+    private async Task SaveNoteAsync()
+    {
+        noteTimer.Stop();
+        if (notebook is null || noteCard is not { } card)
+            return;
+        noteCard = null;
+        var text = NoteInput.Text ?? "";
         try
         {
-            await notebook.SaveCardNoteAsync(card, NoteInput.Text ?? "");
+            await notebook.SaveCardNoteAsync(card, text);
             if (ReferenceEquals(DataContext, card))
-                NoteStatus.Text = UiStrings.Get("UiNoteSaved");
+                NoteStatus.Text = UiStrings.Get("UiNoteAutosaved");
         }
         catch (Exception exception)
         {
+            var message = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.ErrorDetail(exception));
             if (ReferenceEquals(DataContext, card))
-                NoteStatus.Text = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.ErrorDetail(exception));
-        }
-        finally
-        {
-            if (ReferenceEquals(DataContext, card))
-                SaveNoteButton.IsEnabled = true;
+                NoteStatus.Text = message;
+            DesktopDiagnostics.Failure(message, exception);
         }
     }
+
+    private void OnBack(object? sender, RoutedEventArgs e) => ListDetailPanel.ShowList(this);
 
     private void OnSource(object? sender, RoutedEventArgs e)
     {
         if (DataContext is PinCard card)
-        {
             notebook?.GoToSavedSource(card);
-            if (this.FindAncestorOfType<NotebookView>() is null && TopLevel.GetTopLevel(this) is Window dialog)
-                dialog.Close();
-        }
     }
 
     private void OnAudio(object? sender, RoutedEventArgs e)
@@ -177,7 +257,7 @@ public partial class PinCardPreview : UserControl
             return;
         if (!model.HasCurrentSource(card))
         {
-            SourceLabel.Text = UiStrings.Get("UiVideoSourceChanged");
+            ToastService.Show(UiStrings.Get("UiVideoSourceChanged"));
             return;
         }
         await VideoStudyWindow.ShowForNotebookAsync(owner, model, dialogueId: card.SourceIds[0]);
@@ -185,35 +265,16 @@ public partial class PinCardPreview : UserControl
 
     private async void OnEdit(object? sender, RoutedEventArgs e)
     {
-        if (notebook is { IsBusy: false } model && DataContext is PinCard card && TopLevel.GetTopLevel(this) is Window owner &&
-            await PinCardEditor.ShowAsync(owner, model, card))
-        {
-            if (this.FindAncestorOfType<NotebookView>() is null)
-                DataContext = model.SelectedSavedCard;
-        }
+        if (notebook is { IsBusy: false } model && DataContext is PinCard card && TopLevel.GetTopLevel(this) is Window owner)
+            await PinCardEditor.ShowAsync(owner, model, card);
     }
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
-        if (notebook is { IsBusy: false } model && DataContext is PinCard card && TopLevel.GetTopLevel(this) is Window owner &&
-            await PinCardEditor.ConfirmDeleteAsync(owner) && await model.DeletePinCardAsync(card))
+        if (notebook is { IsBusy: false } model && DataContext is PinCard card)
         {
-            if (this.FindAncestorOfType<NotebookView>() is null)
-                owner.Close();
+            await SaveNoteAsync();
+            await model.DeletePinCardAsync(card);
         }
-    }
-
-    private async void OnExpand(object? sender, RoutedEventArgs e)
-    {
-        if (notebook is null || DataContext is not PinCard card || TopLevel.GetTopLevel(this) is not Window owner)
-            return;
-
-        var preview = new PinCardPreview { notebook = notebook, DataContext = card, Margin = new Thickness(20) };
-        preview.ExpandButton.IsVisible = false;
-        var expanded = new Window { Title = UiStrings.Get("UiCards"), Width = 640, Height = 520, Content = preview,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        await expanded.ShowDialog(owner);
-        if (ReferenceEquals(DataContext, card) && notebook.HasLearningStore)
-            await LoadPinAsync(notebook, card);
     }
 }

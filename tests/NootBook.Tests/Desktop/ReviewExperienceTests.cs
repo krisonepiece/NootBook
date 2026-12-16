@@ -116,6 +116,86 @@ public sealed class ReviewExperienceTests : IDisposable
         Assert.Single(await services.Learning.LoadReviewsAsync());
     }
 
+    [Fact]
+    public async Task UnscheduledPin_StaysInCollectionButLeavesReviewQueue()
+    {
+        using var services = await CreateServicesAsync(2);
+        var review = await OpenAsync(services);
+        Assert.Equal(2, review.RemainingDueCount);
+
+        var pins = new StudyLibraryViewModel(services, _ => Task.CompletedTask) { Page = StudyPage.Pins };
+        await pins.LoadAsync();
+        Assert.Equal(2, pins.MyPins.Count);
+        var first = pins.SelectedPin!;
+        Assert.True(pins.SelectedPinReviewScheduled);
+        pins.SelectedPinReviewScheduled = false;
+        await WaitForAsync(async () => !Assert.Single(await services.Learning.LoadMyPinsAsync([first.Entry.NotebookId]),
+            pin => pin.CardId == first.Entry.ItemId).IsReviewScheduled);
+
+        await review.RefreshQueueCommand.ExecuteAsync(null);
+        Assert.Equal(1, review.RemainingDueCount);
+        Assert.NotEqual(first.Entry.ItemId, review.ReviewCard?.Entry.ItemId);
+        Assert.Equal(2, review.MyPins.Count);
+
+        await pins.LoadAsync();
+        pins.SelectedPin = pins.MyPins.Single(item => item.Entry.ItemId == first.Entry.ItemId);
+        Assert.False(pins.SelectedPinReviewScheduled);
+        pins.SelectedPinReviewScheduled = true;
+        await WaitForAsync(async () => (await services.Learning.LoadMyPinsAsync([first.Entry.NotebookId])).All(pin => pin.IsReviewScheduled));
+        await review.RefreshQueueCommand.ExecuteAsync(null);
+        Assert.Equal(2, review.RemainingDueCount);
+    }
+
+    [Fact]
+    public async Task PinNote_SavesAutomaticallyAndWhenSwitchingCards()
+    {
+        using var services = await CreateServicesAsync(2);
+        var pins = new StudyLibraryViewModel(services, _ => Task.CompletedTask) { Page = StudyPage.Pins };
+        await pins.LoadAsync();
+        var first = pins.SelectedPin!.Entry;
+        await WaitForAsync(() => Task.FromResult(pins.PinNoteReady));
+        pins.PinNote = "typed";
+        await WaitForAsync(async () => (await services.Learning.LoadCardNoteAsync(first.NotebookId, first.ItemId))?.Note == "typed");
+        Assert.Equal(UiStrings.Get("UiNoteAutosaved"), pins.PinNoteStatus);
+
+        pins.PinNote = "switched before the delay";
+        pins.SelectedPin = pins.MyPins.Single(item => item.Entry.ItemId != first.ItemId);
+        await WaitForAsync(async () =>
+            (await services.Learning.LoadCardNoteAsync(first.NotebookId, first.ItemId))?.Note == "switched before the delay");
+    }
+
+    [Fact]
+    public async Task PinSearch_FiltersListAndMarksUnscheduledRows()
+    {
+        using var services = await CreateServicesAsync(2);
+        var pins = new StudyLibraryViewModel(services, _ => Task.CompletedTask) { Page = StudyPage.Pins };
+        await pins.LoadAsync();
+        Assert.Equal(2, pins.VisiblePins.Count);
+        var first = pins.SelectedPin!;
+        Assert.Same(first, pins.SelectedPinRow?.Result);
+
+        pins.SelectedPinReviewScheduled = false;
+        await WaitForAsync(() => Task.FromResult(!pins.VisiblePins.Single(row => ReferenceEquals(row.Result, first)).IsReviewScheduled));
+
+        pins.PinSearch = "no card has this text";
+        Assert.Empty(pins.VisiblePins);
+        Assert.True(pins.HasNoMatchingPins);
+        pins.PinSearch = first.Entry.Text;
+        Assert.Contains(pins.VisiblePins, row => ReferenceEquals(row.Result, first));
+        Assert.False(pins.HasNoMatchingPins);
+    }
+
+    private static async Task WaitForAsync(Func<Task<bool>> condition)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            if (await condition())
+                return;
+            await Task.Delay(50);
+        }
+        Assert.Fail("The condition was not met in time.");
+    }
+
     private async Task<AppServices> CreateServicesAsync(int pins)
     {
         var library = new JsonLibraryStore(Path.Combine(root, "library.json"));

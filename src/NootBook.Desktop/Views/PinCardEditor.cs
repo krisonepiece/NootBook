@@ -24,29 +24,50 @@ internal static class PinCardEditor
     {
         using var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
-        var content = new StackPanel { Spacing = 12, Margin = new Thickness(20, 16) };
-        var details = new StackPanel { Spacing = 12 };
+        // Design §8: type, level, original, meaning, usage, pattern and example stay visible; the vocabulary fields sit in
+        // 詞彙細節 (§7), which opens for word cards or when any of its fields has a value.
+        var content = new StackPanel { Spacing = 16 };
+        var details = new StackPanel { Spacing = 16 };
+        var vocabularyFields = new StackPanel { Spacing = 16, Margin = new Thickness(0, 8, 0, 0) };
         StackPanel Group(Panel parent, string resource, Control input)
         {
             var label = UiStrings.Get(resource);
             AutomationProperties.SetName(input, label);
-            var group = new StackPanel { Spacing = 4, Children = { new TextBlock { Text = label }, input } };
+            var group = new StackPanel { Spacing = 6, Children = { new TextBlock { Text = label, Classes = { "fieldLabel" } }, input } };
             parent.Children.Add(group);
             return group;
         }
 
-        TextBox Field(Panel parent, string resource, string? value, string hintKey, bool multiline = false)
+        TextBox Field(Panel parent, string resource, string? value, string hintKey, bool multiline = false, bool alwaysHint = false)
         {
             var input = new TextBox { Text = value, MaxLength = 8000, AcceptsReturn = multiline,
                 TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap };
             var group = Group(parent, resource, input);
-            if (manuallyEntered)
+            if (manuallyEntered || alwaysHint)
                 group.Children.Add(Hint(UiStrings.Get(hintKey)));
             return input;
         }
 
-        var originalGroup = new StackPanel { Spacing = 8 };
+        Grid Pair(Panel parent)
+        {
+            var grid = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 16 };
+            parent.Children.Add(grid);
+            return grid;
+        }
+
+        T Second<T>(T control) where T : Control
+        {
+            Grid.SetColumn(control, 1);
+            return control;
+        }
+
+        var originalGroup = new StackPanel { Spacing = 16 };
         content.Children.Add(originalGroup);
+        var kindRow = Pair(originalGroup);
+        var kind = Choice(draft.Kind, [("word", "UiWord"), ("phrase", "UiPhrase"), ("sentence", "UiSentence")]);
+        Group(kindRow, "UiCardKindRequired", kind);
+        var level = Choice(draft.Level, LearningCard.CefrLevels.Select(value => (value, value)), "UiUnratedLevel");
+        Second(Group(kindRow, "UiCefr", level));
         var text = Field(originalGroup, "UiCardOriginalRequired", draft.Text, "UiCardHintOriginal", true);
         var showAiFill = manuallyEntered || allowAiFill;
         var draftButton = new Button { Content = UiStrings.Get("UiCardAiFill"), IsVisible = showAiFill };
@@ -68,28 +89,54 @@ internal static class PinCardEditor
         var aiStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = showAiFill, Classes = { "cardHint" },
             Text = profileError ?? UiStrings.Get(profiles.Count > 0 ? "UiCardAiScope" : "UiAnalysisNoProfiles") };
         AutomationProperties.SetLiveSetting(aiStatus, AutomationLiveSetting.Polite);
-        content.Children.Add(aiModels);
-        content.Children.Add(draftButton);
-        content.Children.Add(aiStatus);
+        content.Children.Add(new StackPanel { Spacing = 8, IsVisible = showAiFill, Children = { aiModels, draftButton, aiStatus } });
         content.Children.Add(details);
 
-        var kind = Choice(draft.Kind, [("word", "UiWord"), ("phrase", "UiPhrase"), ("sentence", "UiSentence")]);
-        Group(details, "UiCardKindRequired", kind);
-        var dictionary = Field(details, "UiHeadword", draft.DictionaryForm, "UiCardHintHeadword");
         var meaning = Field(details, "UiMeaning", draft.Meaning, "UiCardHintMeaning", true);
         var usage = Field(details, "UiUsage", draft.Usage, "UiCardHintUsage", true);
-        var pattern = Field(details, "UiPattern", draft.Pattern, "UiCardHintPattern");
-        var example = Field(details, "UiExample", draft.Example, "UiCardHintExample", true);
-        var level = Choice(draft.Level, LearningCard.CefrLevels.Select(value => (value, value)), "UiUnratedLevel");
-        Group(details, "UiCefr", level);
+        var patternRow = Pair(details);
+        var pattern = Field(patternRow, "UiPattern", draft.Pattern, "UiCardHintPattern");
+        var example = Field(patternRow, "UiExample", draft.Example, "UiCardHintExample", true);
+        Second((Control)example.Parent!);
+
+        var headwordRow = Pair(vocabularyFields);
+        var dictionary = Field(headwordRow, "UiHeadword", draft.DictionaryForm, "UiCardHintHeadword", alwaysHint: true);
         var partOfSpeech = Choice(draft.Vocabulary?.PartOfSpeech, VocabularyDetails.PartOfSpeechOptions
             .Select(value => (value, "UiPos" + char.ToUpperInvariant(value[0]) + value[1..])), "UiCardUnspecified");
-        Group(details, "UiPartOfSpeech", partOfSpeech);
-        var inflections = Field(details, "UiInflections", draft.Vocabulary?.Inflections, "UiCardHintInflections");
-        var collocations = Field(details, "UiCollocations", draft.Vocabulary?.Collocations, "UiCardHintCollocations", true);
-        var synonyms = Field(details, "UiSynonyms", draft.Vocabulary?.Synonyms, "UiCardHintSynonyms");
-        var antonyms = Field(details, "UiAntonyms", draft.Vocabulary?.Antonyms, "UiCardHintAntonyms");
-        var grammar = Field(details, "UiGrammar", draft.Vocabulary?.Grammar, "UiCardHintGrammar", true);
+        Second(Group(headwordRow, "UiPartOfSpeech", partOfSpeech));
+        var formsRow = Pair(vocabularyFields);
+        var inflections = Field(formsRow, "UiShortInflections", draft.Vocabulary?.Inflections, "UiCardHintInflections");
+        var collocations = Field(formsRow, "UiShortCollocations", draft.Vocabulary?.Collocations, "UiCardHintCollocations", true);
+        Second((Control)collocations.Parent!);
+        var wordsRow = Pair(vocabularyFields);
+        var synonyms = Field(wordsRow, "UiShortSynonyms", draft.Vocabulary?.Synonyms, "UiCardHintSynonyms");
+        var antonyms = Field(wordsRow, "UiShortAntonyms", draft.Vocabulary?.Antonyms, "UiCardHintAntonyms");
+        Second((Control)antonyms.Parent!);
+        var grammar = Field(vocabularyFields, "UiGrammar", draft.Vocabulary?.Grammar, "UiCardHintGrammar", true);
+        var vocabulary = new Expander
+        {
+            Classes = { "advanced" }, HorizontalAlignment = HorizontalAlignment.Stretch, Content = vocabularyFields,
+            Header = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8, Children =
+                {
+                    new TextBlock { Text = UiStrings.Get("UiVocabularyDetails"), VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock { Text = UiStrings.Get("UiVocabularyDetailsSummary"), Classes = { "muted" }, FontSize = 13,
+                        FontWeight = FontWeight.Normal, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+        AutomationProperties.SetName(vocabulary, UiStrings.Get("UiVocabularyDetails"));
+        TextBox[] vocabularyInputs = [dictionary, inflections, collocations, synonyms, antonyms, grammar];
+        void ExpandVocabularyWhenRelevant()
+        {
+            if (ChoiceValue(kind) == "word" || ChoiceValue(partOfSpeech) is not null ||
+                vocabularyInputs.Any(input => !string.IsNullOrWhiteSpace(input.Text)))
+                vocabulary.IsExpanded = true;
+        }
+        ExpandVocabularyWhenRelevant();
+        details.Children.Add(vocabulary);
+
         var sourceText = draft.SourceIds.Count == 0 ? null : string.Join(" ", draft.SourceIds.Select(id =>
             notebook.Snapshot.Dialogues.FirstOrDefault(dialogue => dialogue.Id == id)?.OriginalText));
         var link = new CheckBox { Content = UiStrings.Get("UiCardKeepSource"), IsChecked = draft.SourceIds.Count > 0,
@@ -98,39 +145,37 @@ internal static class PinCardEditor
         if (!string.IsNullOrWhiteSpace(sourceText))
         {
             var source = new TextBox { Text = sourceText, IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
-            var useSelection = new Button { Content = UiStrings.Get("UiCardUseSelection") };
+            AutomationProperties.SetName(source, UiStrings.Get("UiSourceLines"));
+            var useSelection = new Button { Content = UiStrings.Get("UiCardUseSelection"), Classes = { "small" } };
             useSelection.Click += (_, _) =>
             {
                 if (!string.IsNullOrWhiteSpace(source.SelectedText))
                     text.Text = source.SelectedText;
             };
-            details.Children.Add(source);
-            details.Children.Add(useSelection);
+            details.Children.Add(new StackPanel { Spacing = 8, Children = { source, useSelection } });
         }
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        status.Bind(TextBlock.ForegroundProperty, status.GetResourceObservable("DangerBrush"));
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        var save = new Button { Content = UiStrings.Get("UiCardSave"), Classes = { "accent" } };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var footer = new StackPanel { Margin = new Thickness(20, 8, 20, 16), Spacing = 8, Children =
-        {
-            status,
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } },
-        } };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        var layout = new DockPanel { Children = { footer, new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } } };
-        var dialog = new Window { Title = UiStrings.Get(manuallyEntered ? "UiNewCard" : "UiCardEditor"), Width = 600, Height = 690,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = layout };
+        content.Children.Add(status);
+        var save = DialogShell.Primary(UiStrings.Get("UiCardSave"));
+        var cancel = DialogShell.Cancel();
+        var dialog = DialogShell.Create(UiStrings.Get(manuallyEntered ? "UiNewCard" : "UiCardEditor"), content, [cancel, save], wide: true);
         var generating = false;
         var saving = false;
         var kindEdited = false;
         using var audioEditor = audio is null ? null : new CardAudioEditor(dialog, audio, draft.Audio, token);
         if (audioEditor is not null)
         {
-            content.Children.Insert(1, audioEditor.Panel);
+            content.Children.Insert(2, audioEditor.Panel);
             audioEditor.PreviewStateChanged += UpdateButtons;
         }
-        kind.SelectionChanged += (_, _) => kindEdited = true;
+        kind.SelectionChanged += (_, _) =>
+        {
+            kindEdited = true;
+            ExpandVocabularyWhenRelevant();
+        };
         void UpdateButtons()
         {
             var hasText = !string.IsNullOrWhiteSpace(text.Text);
@@ -187,6 +232,7 @@ internal static class PinCardEditor
                 Fill(synonyms, suggested.Vocabulary?.Synonyms);
                 Fill(antonyms, suggested.Vocabulary?.Antonyms);
                 Fill(grammar, suggested.Vocabulary?.Grammar);
+                ExpandVocabularyWhenRelevant();
                 aiStatus.Text = UiStrings.Get("UiCardAiFilled");
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
@@ -309,21 +355,5 @@ internal static class PinCardEditor
     {
         if (string.IsNullOrWhiteSpace(field.Text) && !string.IsNullOrWhiteSpace(value))
             field.Text = value;
-    }
-
-    internal static Task<bool> ConfirmDeleteAsync(Window owner)
-    {
-        var delete = new Button { Content = UiStrings.Get("UiDeleteCard") };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel") };
-        var dialog = new Window { Title = UiStrings.Get("UiDeleteCard"), Width = 350, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children =
-            {
-                new TextBlock { Text = UiStrings.Get("UiDeleteCardPrompt"), TextWrapping = TextWrapping.Wrap },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { delete, cancel } },
-            } } };
-        delete.Click += (_, _) => dialog.Close(true);
-        cancel.Click += (_, _) => dialog.Close(false);
-        return dialog.ShowDialog<bool>(owner);
     }
 }

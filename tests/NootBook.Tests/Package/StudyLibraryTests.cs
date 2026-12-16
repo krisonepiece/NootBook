@@ -159,6 +159,47 @@ public sealed class StudyLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task ReviewSchedule_DefaultsToScheduled_SurvivesUnpinAndBackup_AndOldBackupsScheduleEverything()
+    {
+        Directory.CreateDirectory(root);
+        var learning = new SqliteLearningStore(Path.Combine(root, "learning.db"));
+        var notebook = Guid.NewGuid();
+        var card = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await learning.SetCardPinnedAsync(notebook, card, true);
+        await learning.SetCardPinnedAsync(notebook, other, true);
+        Assert.All(await learning.LoadMyPinsAsync([notebook]), pin => Assert.True(pin.IsReviewScheduled));
+
+        await learning.SetCardReviewScheduledAsync(notebook, card, false);
+        await learning.SetCardReviewScheduledAsync(notebook, card, false);
+        var pins = await learning.LoadMyPinsAsync([notebook]);
+        Assert.False(Assert.Single(pins, pin => pin.CardId == card).IsReviewScheduled);
+        Assert.True(Assert.Single(pins, pin => pin.CardId == other).IsReviewScheduled);
+
+        await learning.SetCardPinnedAsync(notebook, card, false);
+        await learning.SetCardPinnedAsync(notebook, card, true);
+        Assert.False(Assert.Single(await learning.LoadMyPinsAsync([notebook]), pin => pin.CardId == card).IsReviewScheduled);
+
+        var backup = Path.Combine(root, "schedule.nootbackup");
+        await learning.BackupAsync(backup);
+        await learning.SetCardReviewScheduledAsync(notebook, card, true);
+        Assert.True(Assert.Single(await learning.LoadMyPinsAsync([notebook]), pin => pin.CardId == card).IsReviewScheduled);
+        await learning.RestoreAsync(backup);
+        Assert.False(Assert.Single(await learning.LoadMyPinsAsync([notebook]), pin => pin.CardId == card).IsReviewScheduled);
+
+        // A backup from a version without the review switch has no table; restoring it schedules every pin.
+        await using (var database = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = backup, Pooling = false }.ToString()))
+        {
+            await database.OpenAsync();
+            await using var command = database.CreateCommand();
+            command.CommandText = "DROP TABLE review_exclusion;";
+            await command.ExecuteNonQueryAsync();
+        }
+        await learning.RestoreAsync(backup);
+        Assert.All(await learning.LoadMyPinsAsync([notebook]), pin => Assert.True(pin.IsReviewScheduled));
+    }
+
+    [Fact]
     public async Task MyPins_ImportedCardsAreUnpinned_AndUnpinKeepsReviewHistory()
     {
         Directory.CreateDirectory(root);

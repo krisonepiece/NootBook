@@ -15,6 +15,12 @@ public partial class StudyLibraryView : UserControl
     /// <summary>Creates the study view.</summary>
     public StudyLibraryView() => InitializeComponent();
 
+    private void OnBackToList(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control control)
+            ListDetailPanel.ShowList(control);
+    }
+
     private async void OnPlayPinned(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not StudyLibraryViewModel study || sender is not Button { Tag: StudyResult card } ||

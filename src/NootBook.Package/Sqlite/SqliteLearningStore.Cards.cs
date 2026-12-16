@@ -42,12 +42,42 @@ public sealed partial class SqliteLearningStore
         await using var db = await OpenAsync(token);
         await using var command = db.CreateCommand();
         command.CommandText = "SELECT scope_id, item_id, pinned_utc FROM my_pin";
+        await using (var rows = await command.ExecuteReaderAsync(token))
+            while (await rows.ReadAsync(token))
+                if (scopes.TryGetValue(Guid.Parse(rows.GetString(0)), out var notebook))
+                    pins.Add(new(notebook, Guid.Parse(rows.GetString(1)),
+                        rows.IsDBNull(2) ? null : DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(2))));
+        var excluded = await LoadReviewExclusionsAsync(db, token);
+        return excluded.Count == 0 ? pins
+            : pins.Select(pin => excluded.Contains((pin.NotebookId, pin.CardId)) ? pin with { IsReviewScheduled = false } : pin).ToList();
+    }
+
+    /// <summary>
+    /// Keeps a pinned card in the collection while taking it out of scheduled review, or puts it back.
+    /// The choice survives unpinning so undoing an unpin restores it.
+    /// </summary>
+    public async Task SetCardReviewScheduledAsync(Guid notebook, Guid card, bool scheduled, CancellationToken token = default)
+    {
+        await using var db = await OpenAsync(token);
+        await using var command = db.CreateCommand();
+        command.CommandText = scheduled
+            ? "DELETE FROM review_exclusion WHERE notebook_id = $notebook AND card_id = $card"
+            : "INSERT INTO review_exclusion (notebook_id, card_id) VALUES ($notebook, $card) ON CONFLICT DO NOTHING";
+        command.Parameters.AddWithValue("$notebook", notebook.ToString("D"));
+        command.Parameters.AddWithValue("$card", card.ToString("D"));
+        await command.ExecuteNonQueryAsync(token);
+    }
+
+    private static async Task<HashSet<(Guid, Guid)>> LoadReviewExclusionsAsync(Microsoft.Data.Sqlite.SqliteConnection db,
+        CancellationToken token)
+    {
+        await using var command = db.CreateCommand();
+        command.CommandText = "SELECT notebook_id, card_id FROM review_exclusion";
+        var excluded = new HashSet<(Guid, Guid)>();
         await using var rows = await command.ExecuteReaderAsync(token);
         while (await rows.ReadAsync(token))
-            if (scopes.TryGetValue(Guid.Parse(rows.GetString(0)), out var notebook))
-                pins.Add(new(notebook, Guid.Parse(rows.GetString(1)),
-                    rows.IsDBNull(2) ? null : DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(2))));
-        return pins;
+            excluded.Add((Guid.Parse(rows.GetString(0)), Guid.Parse(rows.GetString(1))));
+        return excluded;
     }
 
     /// <summary>Changes collection status without overwriting the card's note.</summary>
