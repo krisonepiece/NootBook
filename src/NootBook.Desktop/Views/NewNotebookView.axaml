@@ -6,20 +6,51 @@
              x:Class="NootBook.Desktop.Views.NewNotebookView"
              x:DataType="vm:NewNotebookViewModel">
     <UserControl.Styles>
-        <!-- One material per row: icon, label + path field, then row actions. -->
-        <Style Selector="Grid.materialRow">
-            <Setter Property="ColumnSpacing" Value="8" />
+        <!-- Material slot (design 建立筆記本): icon, label + chosen file or hint, then slot actions. -->
+        <Style Selector="Border.materialSlot">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,10,10,10" />
         </Style>
-        <Style Selector="Grid.materialRow > PathIcon">
-            <Setter Property="Width" Value="18" />
-            <Setter Property="Height" Value="18" />
-            <Setter Property="VerticalAlignment" Value="Top" />
-            <Setter Property="Margin" Value="0,26,0,0" />
+        <Style Selector="Border.materialSlot PathIcon.slotIcon">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
         </Style>
+        <Style Selector="Border.materialSlot.filled PathIcon.slotIcon">
+            <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+        </Style>
+        <Style Selector="TextBlock.slotLabel">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.slotValue">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Rectangle#DropOutline">
+            <Setter Property="Stroke" Value="{DynamicResource LineStrongBrush}" />
+            <Setter Property="Fill" Value="Transparent" />
+        </Style>
+        <Style Selector="Panel.dragOver Rectangle#DropOutline">
+            <Setter Property="Stroke" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Fill" Value="{DynamicResource AccentSoftBrush}" />
+        </Style>
+        <!-- Field per design §6: 13px bold label above, 12px help below, errors in danger. -->
+        <Style Selector="StackPanel.field">
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="TextBlock.help">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
     </UserControl.Styles>
-    <DockPanel MaxWidth="760">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,16">
+    <DockPanel MaxWidth="1120" HorizontalAlignment="Stretch">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,20">
             <Button x:Name="BackToShelf" Classes="toolIcon" VerticalAlignment="Center"
                     Command="{Binding $parent[views:MainWindow].((vm:MainWindowViewModel)DataContext).BackFromNotebookCommand}"
                     ToolTip.Tip="{DynamicResource UiBackToShelf}" AutomationProperties.Name="{DynamicResource UiBackToShelf}">
@@ -29,202 +60,256 @@
                        TextWrapping="Wrap" VerticalAlignment="Center" />
         </Grid>
 
-        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="0,12,0,0"
-                BorderBrush="{DynamicResource OutlineBrush}">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding StatusText}" Classes="muted" VerticalAlignment="Center"
-                           AutomationProperties.LiveSetting="Polite" />
-                <Button Grid.Column="1" Content="{DynamicResource UiCancelImport}" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
-                <Button Grid.Column="2" Content="{Binding SubmitLabel}" Classes="accent" Command="{Binding BuildCommand}" />
+        <!-- Sticky footer: AI follow-ups beside the single primary action (redesign 建立筆記本). -->
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="0,12,0,16"
+                BorderBrush="{DynamicResource LineBrush}">
+            <Grid x:Name="FooterGrid" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12">
+                <StackPanel x:Name="AfterBuildOptions" Spacing="2" VerticalAlignment="Center"
+                            IsVisible="{Binding ShowAfterBuildOptions}" IsEnabled="{Binding !IsBusy}">
+                    <CheckBox IsChecked="{Binding TranslateAfterBuild}" IsVisible="{Binding CanTranslateAfterBuild}"
+                              Content="{DynamicResource UiNewAiTranslate}" />
+                    <CheckBox IsChecked="{Binding SuggestAfterBuild}" Content="{DynamicResource UiNewAiSuggest}" />
+                    <TextBlock Text="{DynamicResource UiNewAiHint}" Classes="help" />
+                </StackPanel>
+                <StackPanel x:Name="FooterActions" Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,8,0"
+                                    IsVisible="{Binding IsBusy}">
+                            <ProgressBar IsIndeterminate="True" Width="110" VerticalAlignment="Center"
+                                         AutomationProperties.Name="{DynamicResource UiNewImportingSubtitles}" />
+                        </StackPanel>
+                        <Button Classes="secondary" Content="{DynamicResource UiCancel}" IsVisible="{Binding !IsBusy}"
+                                Command="{Binding $parent[views:MainWindow].((vm:MainWindowViewModel)DataContext).BackFromNotebookCommand}" />
+                        <Button Content="{DynamicResource UiCancelImport}" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+                        <Button x:Name="CreateButton" Classes="accent" Command="{Binding BuildCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource IconConfirm}" Width="18" Height="18" />
+                                <TextBlock Text="{Binding SubmitLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Message}" Classes="help" HorizontalAlignment="Right" TextAlignment="Right"
+                               MaxWidth="460" AutomationProperties.LiveSetting="Polite"
+                               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding CreateHint}" Classes="help" HorizontalAlignment="Right" TextAlignment="Right"
+                               MaxWidth="460" AutomationProperties.LiveSetting="Polite"
+                               IsVisible="{Binding CreateHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
             </Grid>
         </Border>
 
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="16" Margin="0,0,12,16" IsEnabled="{Binding !IsBusy}">
-                <!-- 1. Files first: picking subtitles fills the title and languages for the common cases. -->
-                <Border x:Name="MaterialDrop" DragDrop.AllowDrop="True" Classes="studySection">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="{DynamicResource UiNewMaterialsSection}" Classes="subHeading" />
-                                <TextBlock Text="{DynamicResource UiMaterialDrop}" Classes="cardHint" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Click="OnGenerateSubtitles" Content="{DynamicResource UiGenerateSubtitles}"
-                                        IsVisible="{Binding CanGenerateSubtitles}" />
-                                <Button Click="OnBrowseMaterials" Classes="accent">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource UiMaterialChooseFiles}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock x:Name="MaterialFeedback" IsVisible="False" TextWrapping="Wrap" Classes="cardHint" AutomationProperties.LiveSetting="Polite" />
-                        <StackPanel x:Name="MaterialChoices" Spacing="6" IsVisible="False" />
+            <Grid x:Name="Columns" ColumnDefinitions="1.1*,*" ColumnSpacing="32" RowSpacing="32"
+                  Margin="0,0,12,24" IsEnabled="{Binding !IsBusy}">
+                <!-- Left: 教材檔案 — drop zone and the three material slots. -->
+                <StackPanel x:Name="MaterialDrop" DragDrop.AllowDrop="True" Spacing="12" Background="Transparent">
+                    <TextBlock Text="{DynamicResource UiNewMaterialsSection}" Classes="sectionHeading" />
+                    <Panel x:Name="DropZone">
+                        <Rectangle x:Name="DropOutline" RadiusX="12" RadiusY="12" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                        <StackPanel Spacing="8" Margin="24,20" HorizontalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconImport}" Width="28" Height="28" HorizontalAlignment="Center"
+                                      Foreground="{DynamicResource TertiaryTextBrush}" />
+                            <TextBlock Text="{DynamicResource UiMaterialDrop}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Text="{DynamicResource UiMaterialDropHelp}" Classes="help" TextAlignment="Center" />
+                            <Button Classes="small" Click="OnBrowseMaterials" HorizontalAlignment="Center"
+                                    Content="{DynamicResource UiMaterialChooseFiles}" />
+                        </StackPanel>
+                    </Panel>
+                    <TextBlock x:Name="MaterialFeedback" IsVisible="False" Classes="help" AutomationProperties.LiveSetting="Polite" />
+                    <StackPanel x:Name="MaterialChoices" Spacing="6" IsVisible="False" />
 
-                        <!-- Original subtitles (required when importing). -->
-                        <Grid Classes="materialRow" ColumnDefinitions="28,*,Auto">
-                            <PathIcon Data="{StaticResource IconSubtitles}" />
-                            <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="{DynamicResource UiNewOriginalSubtitles}" Classes="sectionLabel" />
-                                <TextBox Text="{Binding SourcePath}" PlaceholderText="{DynamicResource UiSrtFile}"
-                                         AutomationProperties.Name="{DynamicResource UiNewOriginalSubtitles}" />
-                                <TextBlock Text="{Binding SourceTrackLabel}" Classes="cardHint" TextWrapping="Wrap"
-                                           IsVisible="{Binding SourceTrackLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasGeneratedOriginal}">
-                                    <TextBlock Text="{DynamicResource UiSubtitleGeneratedSelected}" Classes="cardHint" VerticalAlignment="Center" />
-                                    <Button Classes="toolIcon" Click="OnClearGeneratedSubtitles"
-                                            ToolTip.Tip="{DynamicResource UiSubtitleRemoveGenerated}" AutomationProperties.Name="{DynamicResource UiSubtitleRemoveGenerated}">
-                                        <PathIcon Data="{StaticResource IconTrash}" />
-                                    </Button>
+                    <StackPanel Spacing="4">
+                        <!-- Original subtitles (required). -->
+                        <Border Classes="materialSlot" Classes.filled="{Binding HasOriginal}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Panel VerticalAlignment="Center">
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconSubtitles}" IsVisible="{Binding !HasOriginal}" />
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconConfirm}" IsVisible="{Binding HasOriginal}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Classes="slotLabel">
+                                        <Run Text="{DynamicResource UiNewOriginalSubtitles}" />
+                                        <Run Text="*" Foreground="{DynamicResource DangerBrush}" />
+                                    </TextBlock>
+                                    <TextBlock Classes="slotValue" Text="{Binding OriginalDisplay}"
+                                               ToolTip.Tip="{Binding SourcePath}"
+                                               IsVisible="{Binding HasOriginal}" />
+                                    <TextBlock Classes="slotValue" Text="{DynamicResource UiSrtFile}" IsVisible="{Binding !HasOriginal}" />
                                 </StackPanel>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,22,0,0">
-                                <Button Click="OnBrowseSource" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiPickSubtitle}" AutomationProperties.Name="{DynamicResource UiPickSubtitle}">
-                                    <PathIcon Data="{StaticResource IconFolderOpen}" />
-                                </Button>
-                                <Button Click="OnBrowseEmbedded" Tag="original" Classes="toolIcon"
-                                        IsVisible="{Binding VideoPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        ToolTip.Tip="{DynamicResource UiMaterialEmbeddedOriginal}" AutomationProperties.Name="{DynamicResource UiMaterialEmbeddedOriginal}">
-                                    <PathIcon Data="{StaticResource IconVideoStudy}" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
+                                <WrapPanel Grid.Column="2" ItemSpacing="2" LineSpacing="2" VerticalAlignment="Center"
+                                           HorizontalAlignment="Right" MaxWidth="300">
+                                    <Button Classes="small secondary" Click="OnGenerateSubtitles" IsVisible="{Binding ShowGenerateSubtitles}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconGenerate}" Width="15" Height="15" />
+                                            <TextBlock Text="{DynamicResource UiGenerateSubtitles}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="small secondary" Click="OnBrowseEmbedded" Tag="original"
+                                            IsVisible="{Binding HasVideo}" Content="{DynamicResource UiMaterialEmbeddedOriginal}" />
+                                    <Button Classes="toolIcon small" Click="OnClearOriginal" IsVisible="{Binding HasOriginal}"
+                                            ToolTip.Tip="{DynamicResource UiMaterialRemoveOriginal}"
+                                            AutomationProperties.Name="{DynamicResource UiMaterialRemoveOriginal}">
+                                        <PathIcon Data="{StaticResource IconClose}" />
+                                    </Button>
+                                    <Button Classes="small" Click="OnBrowseSource"
+                                            AutomationProperties.Name="{DynamicResource UiPickSubtitle}" ToolTip.Tip="{DynamicResource UiPickSubtitle}">
+                                        <Panel>
+                                            <TextBlock Text="{DynamicResource UiMaterialChoose}" IsVisible="{Binding !HasOriginal}" />
+                                            <TextBlock Text="{DynamicResource UiMaterialChange}" IsVisible="{Binding HasOriginal}" />
+                                        </Panel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
+
+                        <Button Classes="toolIcon small" HorizontalAlignment="Center" Click="OnSwapSubtitles"
+                                IsEnabled="{Binding CanSwapSubtitles}"
+                                ToolTip.Tip="{DynamicResource UiMaterialSwapSubtitles}"
+                                AutomationProperties.Name="{DynamicResource UiMaterialSwapSubtitles}">
+                            <PathIcon Data="{StaticResource IconSwap}" />
+                        </Button>
 
                         <!-- Translation subtitles (optional). -->
-                        <Grid Classes="materialRow" ColumnDefinitions="28,*,Auto">
-                            <PathIcon Data="{StaticResource IconSubtitles}" />
-                            <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="{DynamicResource UiNewTranslationSubtitles}" Classes="sectionLabel" />
-                                <TextBox Text="{Binding TargetPath}" PlaceholderText="{DynamicResource UiAlignTranslations}"
-                                         AutomationProperties.Name="{DynamicResource UiTranslationSubtitles}" />
-                                <TextBlock Text="{Binding TargetTrackLabel}" Classes="cardHint" TextWrapping="Wrap"
-                                           IsVisible="{Binding TargetTrackLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,22,0,0">
-                                <Button Click="OnBrowseTarget" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiPickTranslation}" AutomationProperties.Name="{DynamicResource UiPickTranslation}">
-                                    <PathIcon Data="{StaticResource IconFolderOpen}" />
-                                </Button>
-                                <Button Click="OnBrowseEmbedded" Tag="translation" Classes="toolIcon"
-                                        IsVisible="{Binding VideoPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        ToolTip.Tip="{DynamicResource UiMaterialEmbeddedTranslation}" AutomationProperties.Name="{DynamicResource UiMaterialEmbeddedTranslation}">
-                                    <PathIcon Data="{StaticResource IconVideoStudy}" />
-                                </Button>
-                                <Button Click="OnSwapSubtitles" Classes="toolIcon" IsEnabled="{Binding !HasGeneratedOriginal}"
-                                        IsVisible="{Binding !CanTranslateAfterBuild}"
-                                        ToolTip.Tip="{DynamicResource UiMaterialSwapSubtitles}" AutomationProperties.Name="{DynamicResource UiMaterialSwapSubtitles}">
-                                    <PathIcon Data="{StaticResource IconRefresh}" />
-                                </Button>
-                                <Button Click="OnClearTranslation" Classes="toolIcon" IsVisible="{Binding !CanTranslateAfterBuild}"
-                                        ToolTip.Tip="{DynamicResource UiMaterialSkipTranslation}" AutomationProperties.Name="{DynamicResource UiMaterialSkipTranslation}">
-                                    <PathIcon Data="{StaticResource IconTrash}" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
+                        <Border Classes="materialSlot" Classes.filled="{Binding HasTranslation}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Panel VerticalAlignment="Center">
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconSubtitles}" IsVisible="{Binding !HasTranslation}" />
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconConfirm}" IsVisible="{Binding HasTranslation}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Classes="slotLabel" Text="{DynamicResource UiNewTranslationSubtitles}" />
+                                    <TextBlock Classes="slotValue" Text="{Binding TranslationDisplay}" ToolTip.Tip="{Binding TargetPath}"
+                                               IsVisible="{Binding HasTranslation}" />
+                                    <TextBlock Classes="slotValue" Text="{DynamicResource UiAlignTranslations}" IsVisible="{Binding !HasTranslation}" />
+                                </StackPanel>
+                                <WrapPanel Grid.Column="2" ItemSpacing="2" LineSpacing="2" VerticalAlignment="Center"
+                                           HorizontalAlignment="Right" MaxWidth="300">
+                                    <Button Classes="small secondary" Click="OnBrowseEmbedded" Tag="translation"
+                                            IsVisible="{Binding HasVideo}" Content="{DynamicResource UiMaterialEmbeddedTranslation}" />
+                                    <Button Classes="toolIcon small" Click="OnClearTranslation" IsVisible="{Binding HasTranslation}"
+                                            ToolTip.Tip="{DynamicResource UiMaterialRemoveTranslation}"
+                                            AutomationProperties.Name="{DynamicResource UiMaterialRemoveTranslation}">
+                                        <PathIcon Data="{StaticResource IconClose}" />
+                                    </Button>
+                                    <Button Classes="small" Click="OnBrowseTarget"
+                                            AutomationProperties.Name="{DynamicResource UiPickTranslation}" ToolTip.Tip="{DynamicResource UiPickTranslation}">
+                                        <Panel>
+                                            <TextBlock Text="{DynamicResource UiMaterialChoose}" IsVisible="{Binding !HasTranslation}" />
+                                            <TextBlock Text="{DynamicResource UiMaterialChange}" IsVisible="{Binding HasTranslation}" />
+                                        </Panel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
 
                         <!-- Local video (optional): enables video study and original-audio clips. -->
-                        <Grid Classes="materialRow" ColumnDefinitions="28,*,Auto">
-                            <PathIcon Data="{StaticResource IconVideoStudy}" />
-                            <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="{DynamicResource UiNewVideo}" Classes="sectionLabel" />
-                                <TextBox Text="{Binding VideoPath}" PlaceholderText="{DynamicResource UiAddMediaHelp}"
-                                         AutomationProperties.Name="{DynamicResource UiLocalMedia}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,22,0,0">
-                                <Button Click="OnBrowseVideo" Classes="toolIcon" ToolTip.Tip="{DynamicResource UiPickMedia}" AutomationProperties.Name="{DynamicResource UiPickMedia}">
-                                    <PathIcon Data="{StaticResource IconFolderOpen}" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
+                        <Border Classes="materialSlot" Classes.filled="{Binding HasVideo}" Margin="0,8,0,0">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Panel VerticalAlignment="Center">
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconVideoStudy}" IsVisible="{Binding !HasVideo}" />
+                                    <PathIcon Classes="slotIcon" Data="{StaticResource IconConfirm}" IsVisible="{Binding HasVideo}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Classes="slotLabel" Text="{DynamicResource UiNewVideo}" />
+                                    <TextBlock Classes="slotValue" Text="{Binding VideoDisplay}" ToolTip.Tip="{Binding VideoPath}"
+                                               IsVisible="{Binding HasVideo}" />
+                                    <TextBlock Classes="slotValue" Text="{DynamicResource UiAddMediaHelp}" IsVisible="{Binding !HasVideo}" />
+                                </StackPanel>
+                                <WrapPanel Grid.Column="2" ItemSpacing="2" LineSpacing="2" VerticalAlignment="Center"
+                                           HorizontalAlignment="Right">
+                                    <Button Classes="toolIcon small" Click="OnClearVideo" IsVisible="{Binding HasVideo}"
+                                            ToolTip.Tip="{DynamicResource UiMaterialRemoveVideo}"
+                                            AutomationProperties.Name="{DynamicResource UiMaterialRemoveVideo}">
+                                        <PathIcon Data="{StaticResource IconClose}" />
+                                    </Button>
+                                    <Button Classes="small" Click="OnBrowseVideo"
+                                            AutomationProperties.Name="{DynamicResource UiPickMedia}" ToolTip.Tip="{DynamicResource UiPickMedia}">
+                                        <Panel>
+                                            <TextBlock Text="{DynamicResource UiMaterialChoose}" IsVisible="{Binding !HasVideo}" />
+                                            <TextBlock Text="{DynamicResource UiMaterialChange}" IsVisible="{Binding HasVideo}" />
+                                        </Panel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
-                </Border>
+                </StackPanel>
 
-                <!-- 2. Notebook details. -->
-                <Border Classes="studySection">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{DynamicResource UiNewDetailsSection}" Classes="subHeading" />
-                        <StackPanel Spacing="4">
-                            <TextBlock x:Name="NotebookTitleLabel" Classes="sectionLabel" />
-                            <TextBox x:Name="NotebookTitle" Text="{Binding Title}" PlaceholderText="{DynamicResource UiDefaultTitle}" />
+                <!-- Right: 筆記本資訊. -->
+                <StackPanel x:Name="DetailsColumn" Grid.Column="1" Spacing="16">
+                    <TextBlock Text="{DynamicResource UiNewDetailsSection}" Classes="sectionHeading" />
+                    <StackPanel Classes="field">
+                        <TextBlock x:Name="NotebookTitleLabel" Classes="fieldLabel" />
+                        <TextBox x:Name="NotebookTitle" Text="{Binding Title}" PlaceholderText="{DynamicResource UiDefaultTitle}" />
+                    </StackPanel>
+                    <Grid x:Name="BasicsGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16">
+                        <StackPanel x:Name="KindField" Classes="field" IsVisible="{Binding !IsAddingSource}">
+                            <TextBlock Text="{DynamicResource UiMaterialType}" Classes="fieldLabel" />
+                            <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{DynamicResource UiMaterialType}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:CompileBindings="False">
+                                        <TextBlock Text="{Binding Converter={x:Static services:NotebookKindLabel.Converter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
-                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                            <StackPanel Spacing="4" IsVisible="{Binding !IsAddingSource}">
-                                <TextBlock Text="{DynamicResource UiMaterialType}" Classes="sectionLabel" />
-                                <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch"
-                                          AutomationProperties.Name="{DynamicResource UiMaterialType}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:CompileBindings="False">
-                                            <TextBlock Text="{Binding Converter={x:Static services:NotebookKindLabel.Converter}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="{DynamicResource UiSourceLanguage}" Classes="sectionLabel" />
-                                <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedSourceLanguage}" HorizontalAlignment="Stretch"
-                                          AutomationProperties.Name="{DynamicResource UiSourceLanguage}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:NotebookLanguageOption">
-                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <TextBox Text="{Binding CustomSourceLanguage}" IsVisible="{Binding UsesCustomSourceLanguage}"
-                                         PlaceholderText="{DynamicResource UiExampleEn}" AutomationProperties.Name="{DynamicResource UiCustomSourceLanguage}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="4">
-                                <TextBlock Text="{DynamicResource UiTargetLanguage}" Classes="sectionLabel" />
-                                <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedTargetLanguage}" HorizontalAlignment="Stretch"
-                                          AutomationProperties.Name="{DynamicResource UiTargetLanguage}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:NotebookLanguageOption">
-                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <TextBox Text="{Binding CustomTargetLanguage}" IsVisible="{Binding UsesCustomTargetLanguage}"
-                                         PlaceholderText="{DynamicResource UiExampleZh}" AutomationProperties.Name="{DynamicResource UiCustomTargetLanguage}" />
-                            </StackPanel>
-                        </Grid>
-                        <Panel>
-                            <Panel.IsVisible>
-                                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                    <Binding Path="!IsAddingSource" />
-                                    <Binding Path="#MediaDetailsForm.IsVisible" />
-                                </MultiBinding>
-                            </Panel.IsVisible>
-                            <views:NotebookMediaDetailsFields x:Name="MediaDetailsForm" />
-                        </Panel>
-                        <StackPanel Spacing="4" IsVisible="{Binding !IsAddingSource}">
-                            <TextBlock Text="{DynamicResource UiNotebookCategory}" Classes="sectionLabel" />
+                        <StackPanel x:Name="CategoryField" Grid.Column="1" Classes="field" IsVisible="{Binding !IsAddingSource}">
+                            <TextBlock Text="{DynamicResource UiNotebookCategory}" Classes="fieldLabel" />
                             <AutoCompleteBox Text="{Binding Category}" ItemsSource="{Binding CategoryNames}" MinimumPrefixLength="0"
                                              FilterMode="Contains" PlaceholderText="{DynamicResource UiCategoryPlaceholder}"
                                              AutomationProperties.Name="{DynamicResource UiNotebookCategory}" />
                         </StackPanel>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" IsVisible="{Binding !IsAddingSource}">
-                            <TextBlock Text="{DynamicResource UiWorkFolder}" Classes="cardHint" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Classes="cardHint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding StorageLocation}" ToolTip.Tip="{DynamicResource UiWorkFolderHelp}" />
-                            <Button Grid.Column="2" Click="OnBrowseWork" Classes="toolIcon"
-                                    ToolTip.Tip="{DynamicResource UiPickFolder}" AutomationProperties.Name="{DynamicResource UiPickFolder}">
-                                <PathIcon Data="{StaticResource IconFolderOpen}" />
-                            </Button>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- 3. Optional AI follow-ups; nothing is sent before the usual cost confirmation. -->
-                <Border Classes="studySection" IsVisible="{Binding ShowAfterBuildOptions}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{DynamicResource UiNewAfterBuild}" Classes="subHeading" />
-                        <CheckBox IsChecked="{Binding TranslateAfterBuild}" IsVisible="{Binding CanTranslateAfterBuild}"
-                                  Content="{DynamicResource UiNewAiTranslate}" />
-                        <CheckBox IsChecked="{Binding SuggestAfterBuild}" Content="{DynamicResource UiNewAiSuggest}" />
-                        <TextBlock Text="{DynamicResource UiNewAiHint}" Classes="cardHint" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+                        <StackPanel x:Name="SourceLanguageField" Grid.Row="1" Classes="field">
+                            <TextBlock Text="{DynamicResource UiSourceLanguage}" Classes="fieldLabel" />
+                            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedSourceLanguage}" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{DynamicResource UiSourceLanguage}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:NotebookLanguageOption">
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBox Text="{Binding CustomSourceLanguage}" IsVisible="{Binding UsesCustomSourceLanguage}"
+                                     PlaceholderText="{DynamicResource UiExampleEn}" AutomationProperties.Name="{DynamicResource UiCustomSourceLanguage}" />
+                        </StackPanel>
+                        <StackPanel x:Name="TargetLanguageField" Grid.Row="1" Grid.Column="1" Classes="field">
+                            <TextBlock Text="{DynamicResource UiTargetLanguage}" Classes="fieldLabel" />
+                            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedTargetLanguage}" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{DynamicResource UiTargetLanguage}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:NotebookLanguageOption">
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBox Text="{Binding CustomTargetLanguage}" IsVisible="{Binding UsesCustomTargetLanguage}"
+                                     PlaceholderText="{DynamicResource UiExampleZh}" AutomationProperties.Name="{DynamicResource UiCustomTargetLanguage}" />
+                        </StackPanel>
+                    </Grid>
+                    <Panel>
+                        <Panel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!IsAddingSource" />
+                                <Binding Path="#MediaDetailsForm.IsVisible" />
+                            </MultiBinding>
+                        </Panel.IsVisible>
+                        <views:NotebookMediaDetailsFields x:Name="MediaDetailsForm" />
+                    </Panel>
+                    <!-- 教材儲存位置: rarely changed, so it lives in the advanced disclosure (design §7). -->
+                    <Expander x:Name="StorageExpander" Classes="advanced" Header="{DynamicResource UiWorkFolder}"
+                              IsVisible="{Binding !IsAddingSource}">
+                        <StackPanel Classes="field">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBox Text="{Binding StorageLocation, Mode=OneWay}" IsReadOnly="True" FontFamily="{DynamicResource MonoFontFamily}"
+                                         AutomationProperties.Name="{DynamicResource UiWorkFolder}" />
+                                <Button Grid.Column="1" Click="OnBrowseWork" Content="{DynamicResource UiPickFolder}" />
+                            </Grid>
+                            <TextBlock Text="{DynamicResource UiWorkFolderHelp}" Classes="help" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </DockPanel>
 </UserControl>

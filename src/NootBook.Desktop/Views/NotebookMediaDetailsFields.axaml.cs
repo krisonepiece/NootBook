@@ -51,6 +51,17 @@ internal sealed partial class NotebookMediaDetailsFields : UserControl
         _ => "UiTitleRequired",
     });
 
+    /// <summary>Label text without the trailing required mark, for accessible names.</summary>
+    internal static string WithoutRequiredMark(string label) => label.TrimEnd().TrimEnd('*').TrimEnd();
+
+    /// <summary>Shows a required field label as design §6 asks: the text followed by a red <c>*</c>.</summary>
+    internal static void SetRequiredLabel(TextBlock label, string text)
+    {
+        var mark = new Avalonia.Controls.Documents.Run("*");
+        mark.Bind(Avalonia.Controls.Documents.TextElement.ForegroundProperty, label.GetResourceObservable("DangerBrush"));
+        label.Inlines = new Avalonia.Controls.Documents.InlineCollection { new Avalonia.Controls.Documents.Run(WithoutRequiredMark(text) + " "), mark };
+    }
+
     internal void Initialize(MediaKind value, NotebookMediaDetails? details, IReadOnlyList<NotebookMediaGroupChoice> choices)
     {
         drafts.Clear();
