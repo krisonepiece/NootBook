@@ -15,8 +15,9 @@ namespace NootBook.Desktop.Views;
 /// <summary>Main window. File dialogs live in the view because they need the window handle.</summary>
 public partial class MainWindow : Window
 {
-    private bool sidebarVisible = true;
-    private bool compactLayout;
+    /// <summary>At or below this width the sidebar becomes a 64px icon rail (design §5.3).</summary>
+    internal const double CompactRailWidth = 1080;
+
     private bool closingAfterPracticeSave;
     private bool openingNotebookEditor;
     /// <summary>Creates the window.</summary>
@@ -25,41 +26,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is MainWindowViewModel model)
-                model.ResumeGroupVideo = (notebook, source) => VideoStudyWindow.ShowForNotebookAsync(this, notebook, source);
+            if (DataContext is not MainWindowViewModel model)
+                return;
+            model.ResumeGroupVideo = (notebook, source) => VideoStudyWindow.ShowForNotebookAsync(this, notebook, source);
+            ToastService.Host = model.ShowToast;
         };
-        SizeChanged += (_, _) =>
-        {
-            var compact = Bounds.Width < 1000;
-            if (compact == compactLayout) return;
-            compactLayout = compact;
-            sidebarVisible = !compact;
-            UpdateSidebar();
-        };
-    }
-
-    private void OnToggleSidebar(object? sender, RoutedEventArgs e)
-    {
-        sidebarVisible = !sidebarVisible;
-        UpdateSidebar(focusToggle: true);
-    }
-
-    private void UpdateSidebar(bool focusToggle = false)
-    {
-        NavigationShell.IsPaneOpen = sidebarVisible;
-        SidebarBrand.IsVisible = sidebarVisible;
-        Sidebar.Padding = new Avalonia.Thickness(sidebarVisible ? 12 : 8, 16);
-        foreach (var button in NavigationItems.Children.OfType<Button>())
-        {
-            if (button.Content is not Grid grid) continue;
-            grid.ColumnSpacing = sidebarVisible ? 12 : 0;
-            grid.ColumnDefinitions[1].Width = sidebarVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            foreach (var label in grid.Children.OfType<TextBlock>()) label.IsVisible = sidebarVisible;
-        }
-        var labelKey = sidebarVisible ? "UiCollapseSidebar" : "UiExpandSidebar";
-        AutomationProperties.SetName(CollapseSidebar, UiStrings.Get(labelKey));
-        ToolTip.SetTip(CollapseSidebar, UiStrings.Get(labelKey));
-        if (focusToggle) CollapseSidebar.Focus();
+        SizeChanged += (_, _) => Sidebar.Classes.Set("compact", Bounds.Width <= CompactRailWidth);
     }
 
     /// <inheritdoc />
@@ -200,19 +172,12 @@ public partial class MainWindow : Window
         var label = UiStrings.Get(labelKey);
         var input = new TextBox { Text = suggested, PlaceholderText = label };
         AutomationProperties.SetName(input, label);
-        var create = new Button { Content = UiStrings.Get(submitKey), IsDefault = true, Classes = { "accent" } };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var dialog = new Window
+        var cancel = DialogShell.Cancel();
+        var create = DialogShell.Primary(UiStrings.Get(submitKey));
+        var dialog = DialogShell.Create(dialogTitle, new StackPanel
         {
-            Title = dialogTitle, Width = 400, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Avalonia.Thickness(20), Spacing = 10,
-                Children = { new TextBlock { Text = label }, input,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { create, cancel } } },
-            },
-        };
+            Spacing = 6, Children = { new TextBlock { Text = label, Classes = { "fieldLabel" } }, input },
+        }, [cancel, create]);
         create.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(input.Text)) dialog.Close(input.Text.Trim()); };
         cancel.Click += (_, _) => dialog.Close(null);
         dialog.Opened += (_, _) => { input.Focus(); input.SelectAll(); };

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia.Media;
 using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
 using NootBook.Application.Common;
 using NootBook.Application.Notebooks.BuildNotebook;
 using NootBook.Infrastructure.Persistence;
@@ -11,11 +10,13 @@ namespace NootBook.Desktop.Services;
 
 internal sealed record DesktopPreferences(string Language = "zh-Hant", string Theme = "system", string Accent = DesktopPreferences.DefaultAccent)
 {
-    internal const string DefaultAccent = "#AD3D2B";
+    internal const string DefaultAccent = AccentPalette.DefaultHex;
 
     internal static IReadOnlyList<double> PlaybackRates { get; } = [0.75, 1, 1.25, 1.5, 2];
     internal static IReadOnlyList<int> SentencePlayCounts { get; } = [0, 2, 3, 5];
     private static readonly SemaphoreSlim SaveGate = new(1);
+    // Earlier default accents; users who never changed them move to the redesign's red.
+    private static readonly HashSet<string> LegacyAccents = new(["#3155EF", "#AD3D2B"], StringComparer.OrdinalIgnoreCase);
 
     public double VideoSpeed { get; init; } = 1;
     public int SubtitleSize { get; init; } = 16;
@@ -59,7 +60,7 @@ internal sealed record DesktopPreferences(string Language = "zh-Hant", string Th
 
     private DesktopPreferences Normalize() => this with
     {
-        Accent = string.Equals(Accent, "#3155EF", StringComparison.OrdinalIgnoreCase) ? DefaultAccent : Accent,
+        Accent = LegacyAccents.Contains(Accent) || !AccentPalette.Validate(Accent, out _, out _) ? DefaultAccent : Accent,
         VideoSpeed = PlaybackRates.Contains(VideoSpeed) ? VideoSpeed : 1,
         SubtitleSize = SubtitleSize is >= 12 and <= 28 ? SubtitleSize : 16,
         SentencePlayCount = SentencePlayCounts.Contains(SentencePlayCount) ? SentencePlayCount : 0,
@@ -73,10 +74,7 @@ internal sealed record DesktopPreferences(string Language = "zh-Hant", string Th
     {
         UiStrings.Apply(app, Language);
         app.RequestedThemeVariant = Theme switch { "light" => ThemeVariant.Light, "dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
-        var accent = TryReadAccent(Accent, out var color) ? color : Color.Parse(DefaultAccent);
-        if (app.Styles.OfType<FluentTheme>().FirstOrDefault() is { } fluent)
-            foreach (var palette in fluent.Palettes.Values)
-                palette.Accent = accent;
+        AccentPalette.Apply(app, TryReadAccent(Accent, out var color) ? color : Color.Parse(DefaultAccent));
     }
 
     internal static bool TryReadAccent(string? value, out Color color)

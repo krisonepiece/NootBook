@@ -135,6 +135,12 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         await Task.Run(() => services.Learning.SetCardPinnedAsync(item.NotebookId, item.ItemId, false));
         await LoadQueueAsync(await services.Library.ListAsync());
         Status = UiStrings.Get("UiUnpinned");
+        ToastService.ShowUndo(Status, () => RunAsync(async () =>
+        {
+            await Task.Run(() => services.Learning.SetCardPinnedAsync(item.NotebookId, item.ItemId, true));
+            await LoadQueueAsync(await services.Library.ListAsync());
+            Status = UiStrings.Get("UiUndoCompleted");
+        }));
     });
 
     [RelayCommand]

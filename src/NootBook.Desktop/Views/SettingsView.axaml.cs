@@ -66,9 +66,9 @@ public partial class SettingsView : UserControl
     private async void OnSave(object? sender, RoutedEventArgs e)
     {
         var accent = AccentInput.Text?.Trim();
-        if (!DesktopPreferences.TryReadAccent(accent, out _))
+        if (!AccentPalette.Validate(accent, out _, out var reason))
         {
-            Status.Text = UiStrings.Get("UiInvalidAccent");
+            Status.Text = reason;
             return;
         }
         var language = (LanguageInput.SelectedItem as ComboBoxItem)?.Tag as string ?? "zh-Hant";

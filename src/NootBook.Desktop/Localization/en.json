@@ -1058,8 +1058,6 @@
     "UiRecordingConfirmDelete": "Delete this sentence recording from this device? This cannot be undone.",
     "UiRecordingFailed": "Recording / playback failed. Check your microphone device and Windows microphone permissions, then retry. You can still continue text practice.",
     "UiMicrophoneSettings": "Windows microphone settings",
-    "UiExpandSidebar": "Expand sidebar",
-    "UiCollapseSidebar": "Collapse sidebar",
     "UiPracticeSetupTitle": "A small round, a little progress",
     "UiPracticeResumeHint": "You have an unfinished round. Continue where you left off.",
     "UiPracticeRoundProgress": "Round progress",
@@ -1134,5 +1132,12 @@
     "UiVideoExplainTooLong": "This text exceeds the model’s configured input budget.",
     "UiVideoExplainWorking": "Explaining the subtitle…",
     "UiVideoExplainFailed": "Could not explain this sentence. {0}",
-    "UiVideoExplainRetry": "Retry explanation"
+    "UiVideoExplainRetry": "Retry explanation",
+    "UiAccentRed": "NootBook red",
+    "UiAccentBlue": "Blue",
+    "UiAccentGreen": "Green",
+    "UiAccentPurple": "Purple",
+    "UiAccentAmber": "Amber",
+    "UiAccentLowContrast": "This color is too light: white text on it reaches only {0}:1 contrast (at least {1}:1 is needed).",
+    "UiReviewDueCount": "{0} due for review"
 }

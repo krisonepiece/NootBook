@@ -1058,8 +1058,6 @@
     "UiRecordingConfirmDelete": "要刪除這句話的本機錄音嗎？此操作無法復原。",
     "UiRecordingFailed": "錄音或回放失敗。請確認麥克風裝置與 Windows 麥克風權限後重試，仍可繼續文字練習。",
     "UiMicrophoneSettings": "Windows 麥克風設定",
-    "UiExpandSidebar": "展開側欄",
-    "UiCollapseSidebar": "收起側欄",
     "UiPracticeSetupTitle": "用一小輪，練熟一點",
     "UiPracticeResumeHint": "上次還有未完成的練習，可以從原來的進度繼續。",
     "UiPracticeRoundProgress": "這輪練習進度",
@@ -1134,5 +1132,12 @@
     "UiVideoExplainTooLong": "這些文字超過模型設定的輸入上限。",
     "UiVideoExplainWorking": "正在解釋字幕…",
     "UiVideoExplainFailed": "無法解釋本句。{0}",
-    "UiVideoExplainRetry": "重試解釋"
+    "UiVideoExplainRetry": "重試解釋",
+    "UiAccentRed": "NootBook 紅",
+    "UiAccentBlue": "藍",
+    "UiAccentGreen": "綠",
+    "UiAccentPurple": "紫",
+    "UiAccentAmber": "琥珀",
+    "UiAccentLowContrast": "這個顏色太淺，白色文字的對比只有 {0}:1（需要 {1}:1 以上）。",
+    "UiReviewDueCount": "{0} 張到期"
 }

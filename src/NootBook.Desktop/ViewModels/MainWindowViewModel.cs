@@ -25,6 +25,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     private bool updatingLibrary;
     private int navigationVersion;
     private bool exportingFolder;
+    private string? busyStartMessage;
 
     /// <summary>Whether the library contains any notebooks before applying shelf filters.</summary>
     [ObservableProperty]
@@ -361,6 +362,9 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     partial void OnCurrentPageChanging(ViewModelBase? value)
     {
         if (CurrentPage is not null) CurrentPage.PropertyChanged -= OnPageStatusChanged;
+        // Pinning, unpinning and reviewing change the due count shown in the sidebar.
+        if (CurrentPage is StudyLibraryViewModel or NotebookViewModel)
+            _ = RefreshReviewDueAsync();
         if (CurrentPage is StudyLibraryViewModel study)
             study.Leave();
         if (CurrentPage is NotebookViewModel notebook)
@@ -387,9 +391,28 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     private void OnPageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is null or "Message" or "Status" or "IsBusy" or "CurrentBatchLabel") RefreshWindowStatus();
+        if (!ReferenceEquals(sender, CurrentPage))
+            return;
+        // New page messages become toasts; while work runs they stay in the job bar, and the last one shows when it ends.
+        if (e.PropertyName is "Message" or "Status" && !IsWorking)
+            ShowToast(PageMessage);
+        if (e.PropertyName == nameof(NotebookViewModel.IsBusy) && sender is NotebookViewModel notebook)
+        {
+            if (notebook.IsBusy)
+                busyStartMessage = notebook.Message;
+            else if (notebook.Message != busyStartMessage)
+                ShowToast(notebook.Message);
+        }
+        if (e.PropertyName == nameof(StudyLibraryViewModel.RemainingDueCount) && sender is StudyLibraryViewModel { IsReview: true } review)
+            ReviewDueCount = review.RemainingDueCount;
     }
 
-    partial void OnStatusMessageChanged(string? value) => OnPropertyChanged(nameof(WindowStatus));
+    partial void OnStatusMessageChanged(string? value)
+    {
+        OnPropertyChanged(nameof(WindowStatus));
+        if (!IsWorking)
+            ShowToast(value);
+    }
 
     private void RefreshWindowStatus()
     {
@@ -448,8 +471,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             CurrentPage = null;
         await RefreshAsync();
         RefreshOrCloseOpenGroup();
-        StatusMessage = string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title, entry.Directory);
+        ShowUndoToast(string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title, entry.Directory),
+            () => RestoreNotebookAsync(entry));
     });
+
+    private async Task RestoreNotebookAsync(LibraryEntry entry)
+    {
+        await services.Library.UpsertAsync(entry);
+        await RefreshAsync();
+        RefreshOrCloseOpenGroup();
+        ShowToast(UiStrings.Get("UiUndoCompleted"));
+    }
 
     partial void OnSelectedNotebookChanged(LibraryEntry? value)
     {

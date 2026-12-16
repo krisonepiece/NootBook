@@ -721,6 +721,32 @@ public sealed class NotebookViewModelTests : IDisposable
         Assert.Equal("書架", shell.WindowStatus);
     }
 
+    [Fact]
+    public async Task Toast_ShowsNewMessagesButNotStaleOnesOrProgress()
+    {
+        var (editor, _, _) = await OpenAsync();
+        using var services = new AppServices(new MemoryAiConfigurationStore());
+        var shell = new MainWindowViewModel(services);
+        editor.Message = "舊訊息";
+        shell.CurrentPage = editor;
+        Assert.Null(shell.Toast);
+        editor.Message = "已儲存。";
+        Assert.Equal("已儲存。", shell.Toast?.Text);
+        editor.IsBusy = true;
+        editor.Message = "處理中 1/3";
+        Assert.Equal("已儲存。", shell.Toast?.Text);
+        editor.Message = "完成。";
+        editor.IsBusy = false;
+        Assert.Equal("完成。", shell.Toast?.Text);
+
+        var undone = false;
+        shell.ShowUndoToast("已移除。", () => { undone = true; return Task.CompletedTask; });
+        Assert.True(shell.Toast?.HasAction);
+        await shell.RunToastActionCommand.ExecuteAsync(null);
+        Assert.True(undone);
+        Assert.Null(shell.Toast);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root))

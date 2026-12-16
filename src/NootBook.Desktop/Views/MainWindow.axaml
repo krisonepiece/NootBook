@@ -26,85 +26,117 @@
         </DataTemplate>
     </Window.DataTemplates>
 
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Padding="16,4" Background="{DynamicResource RailBrush}"
-                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0">
-            <Border.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                    <Binding Path="IsWorking" />
-                    <Binding Path="WindowStatus" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
-                </MultiBinding>
-            </Border.IsVisible>
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                <TextBlock Text="{Binding WindowStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                           ToolTip.Tip="{Binding WindowStatus}" AutomationProperties.LiveSetting="Polite" />
-                <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding IsWorking}" Width="100" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Command="{Binding WindowCancelCommand}" IsVisible="{Binding IsWorking}" Classes="actionIcon" ToolTip.Tip="{DynamicResource UiCancelWork}" AutomationProperties.Name="{DynamicResource UiCancelWork}">
-                    <PathIcon Data="{StaticResource IconStop}" Width="18" Height="18" />
-                </Button>
-            </Grid>
-        </Border>
+    <Window.Styles>
+        <!-- Sidebar 208px; at ≤1080px window width it becomes a 64px icon rail whose labels move into tooltips. -->
+        <Style Selector="Border.sidebar">
+            <Setter Property="Width" Value="208" />
+            <Setter Property="Padding" Value="8,12" />
+        </Style>
+        <Style Selector="Border.sidebar.compact">
+            <Setter Property="Width" Value="64" />
+            <Setter Property="Padding" Value="10,12" />
+        </Style>
+        <Style Selector="Border.sidebar Button.navigation">
+            <Setter Property="ToolTip.ServiceEnabled" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact Button.navigation">
+            <Setter Property="ToolTip.ServiceEnabled" Value="True" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.sidebar.compact TextBlock.navLabel, Border.sidebar.compact Border.navBadge, Border.sidebar.compact TextBlock.brandName">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact StackPanel.brand">
+            <Setter Property="Margin" Value="0,8,0,16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.navBadgeCompact">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.sidebar.compact Border.navBadgeCompact">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.navLabel">
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </Window.Styles>
 
-        <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource RailBrush}"
-                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,0,1"
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Padding="16,6" Background="{DynamicResource RailBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                 IsVisible="{Binding UpdateNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Text="{Binding UpdateNotice}" TextWrapping="Wrap" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite" />
-                <Button Grid.Column="1" Classes="accent" Content="{DynamicResource UiUpdateNoticeOpen}" Command="{Binding OpenUpdateCommand}" />
-                <Button Grid.Column="2" Content="{DynamicResource UiUpdateNoticeDismiss}" Command="{Binding DismissUpdateNoticeCommand}" />
+                <Button Grid.Column="1" Classes="accent small" Content="{DynamicResource UiUpdateNoticeOpen}" Command="{Binding OpenUpdateCommand}" />
+                <Button Grid.Column="2" Classes="secondary small" Content="{DynamicResource UiUpdateNoticeDismiss}" Command="{Binding DismissUpdateNoticeCommand}" />
             </Grid>
         </Border>
 
-        <SplitView x:Name="NavigationShell" DisplayMode="CompactInline" IsPaneOpen="True"
-                   CompactPaneLength="56" OpenPaneLength="196" PaneBackground="{DynamicResource RailBrush}">
-            <SplitView.Pane>
-            <Border x:Name="Sidebar" Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0" Padding="12,16">
-                <Grid x:Name="NavigationItems" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="4">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,0,12">
-                        <StackPanel x:Name="SidebarBrand" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Image Source="{StaticResource NootBookMark}" Width="28" Height="28" />
-                            <TextBlock Text="NootBook" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <Button x:Name="CollapseSidebar" Grid.Column="1" Classes="sidebarToggle" Click="OnToggleSidebar"
-                                ToolTip.Tip="{DynamicResource UiCollapseSidebar}" AutomationProperties.Name="{DynamicResource UiCollapseSidebar}">
-                            <PathIcon Data="{StaticResource IconSidebar}" Width="18" Height="18" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+            <Border x:Name="Sidebar" Classes="sidebar" Background="{DynamicResource RailBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Classes="brand" Orientation="Horizontal" Spacing="8" Margin="12,8,12,16">
+                        <Image Source="{StaticResource NootBookMark}" Width="26" Height="26" />
+                        <TextBlock Classes="brandName" Text="NootBook" FontFamily="{DynamicResource DisplayFontFamily}"
+                                   FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button DockPanel.Dock="Bottom" Classes="navigation" Classes.selected="{Binding IsSettingsPage}" Command="{Binding SettingsCommand}"
+                            ToolTip.Tip="{DynamicResource UiSettings}" AutomationProperties.Name="{DynamicResource UiSettings}">
+                        <DockPanel>
+                            <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconSettings}" />
+                            <TextBlock Classes="navLabel" Text="{DynamicResource UiSettings}" />
+                        </DockPanel>
+                    </Button>
+                    <StackPanel Spacing="2">
+                        <Button Classes="navigation" Classes.selected="{Binding IsLibraryPage}" Command="{Binding ShowLibraryCommand}"
+                                ToolTip.Tip="{DynamicResource UiLibrary}" AutomationProperties.Name="{DynamicResource UiLibrary}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconNotebook}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiLibrary}" />
+                            </DockPanel>
                         </Button>
-                    </Grid>
-                    <Button Grid.Row="1" Classes="navigation" ToolTip.Tip="{DynamicResource UiLibrary}" AutomationProperties.Name="{DynamicResource UiLibrary}" Classes.selected="{Binding IsLibraryPage}" Command="{Binding ShowLibraryCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconNotebook}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiLibrary}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="2" Classes="navigation" ToolTip.Tip="{DynamicResource UiMyPins}" AutomationProperties.Name="{DynamicResource UiMyPins}" Classes.selected="{Binding IsPinsPage}" Command="{Binding MyPinsCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconStarFilled}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiMyPins}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="3" Classes="navigation" ToolTip.Tip="{DynamicResource UiPractice}" AutomationProperties.Name="{DynamicResource UiPractice}" Classes.selected="{Binding IsPracticePage}" Command="{Binding PracticeCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconSpeech}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiPractice}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="4" Classes="navigation" ToolTip.Tip="{DynamicResource UiReview}" AutomationProperties.Name="{DynamicResource UiReview}" Classes.selected="{Binding IsReviewPage}" Command="{Binding ReviewCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconReview}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiReview}" />
-                        </Grid>
-                    </Button>
-                    <Button Grid.Row="6" Classes="navigation" ToolTip.Tip="{DynamicResource UiSettings}" AutomationProperties.Name="{DynamicResource UiSettings}" Classes.selected="{Binding IsSettingsPage}" Command="{Binding SettingsCommand}">
-                        <Grid Classes="navigationItem" ColumnDefinitions="20,*" ColumnSpacing="12">
-                            <PathIcon Data="{StaticResource IconSettings}" />
-                            <TextBlock Grid.Column="1" Text="{DynamicResource UiSettings}" />
-                        </Grid>
-                    </Button>
-                </Grid>
+                        <Button Classes="navigation" Classes.selected="{Binding IsPinsPage}" Command="{Binding MyPinsCommand}"
+                                ToolTip.Tip="{DynamicResource UiMyPins}" AutomationProperties.Name="{DynamicResource UiMyPins}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconStarFilled}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiMyPins}" />
+                            </DockPanel>
+                        </Button>
+                        <Button Classes="navigation" Classes.selected="{Binding IsPracticePage}" Command="{Binding PracticeCommand}"
+                                ToolTip.Tip="{DynamicResource UiPractice}" AutomationProperties.Name="{DynamicResource UiPractice}">
+                            <DockPanel>
+                                <PathIcon DockPanel.Dock="Left" Data="{StaticResource IconSpeech}" />
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiPractice}" />
+                            </DockPanel>
+                        </Button>
+                        <Button Classes="navigation" Classes.selected="{Binding IsReviewPage}" Command="{Binding ReviewCommand}"
+                                ToolTip.Tip="{DynamicResource UiReview}" AutomationProperties.Name="{DynamicResource UiReview}"
+                                AutomationProperties.HelpText="{Binding ReviewDueDescription}">
+                            <DockPanel>
+                                <Panel DockPanel.Dock="Left">
+                                    <PathIcon Data="{StaticResource IconReview}" />
+                                    <Panel IsVisible="{Binding HasReviewDue}">
+                                        <Border Classes="badge navBadgeCompact" MinWidth="16" Height="16" Padding="4,0" CornerRadius="8"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,-14,0">
+                                            <TextBlock Text="{Binding ReviewDueLabel}" FontSize="10" />
+                                        </Border>
+                                    </Panel>
+                                </Panel>
+                                <Border DockPanel.Dock="Right" Classes="badge navBadge" IsVisible="{Binding HasReviewDue}">
+                                    <TextBlock Text="{Binding ReviewDueLabel}" />
+                                </Border>
+                                <TextBlock Classes="navLabel" Text="{DynamicResource UiReview}" />
+                            </DockPanel>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
             </Border>
-            </SplitView.Pane>
-            <Grid Margin="24,18">
+            <Grid Grid.Column="1" Margin="32,24,32,0">
                 <ContentControl Content="{Binding CurrentPage}" />
                 <DockPanel IsVisible="{Binding CurrentPage, Converter={x:Static ObjectConverters.IsNull}}">
                     <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,14" IsVisible="{Binding HasNotebooks}">
@@ -325,6 +357,26 @@
                     </StackPanel>
                 </Border>
             </Grid>
-        </SplitView>
-    </DockPanel>
+            <!-- Toast: replaces the old status bar (design §6 通知). Bottom center, inverted, closes by itself. -->
+            <Border Grid.ColumnSpan="2" Classes="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,24"
+                    IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Toast.Text}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button Grid.Column="1" Content="{Binding Toast.ActionLabel}" Command="{Binding RunToastActionCommand}"
+                            IsVisible="{Binding Toast.HasAction}" Margin="0,0,-8,0" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Long-running notebook work stays visible with progress and cancel until it ends. -->
+        <Border Grid.Row="2" Classes="jobBar" IsVisible="{Binding IsWorking}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding WindowStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="560"
+                           FontSize="13" ToolTip.Tip="{Binding WindowStatus}" AutomationProperties.LiveSetting="Polite" />
+                <ProgressBar Grid.Column="1" IsIndeterminate="True" MaxWidth="360" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="small" Command="{Binding WindowCancelCommand}" Content="{DynamicResource UiCancelWork}" />
+            </Grid>
+        </Border>
+    </Grid>
 </Window>
