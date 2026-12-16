@@ -181,6 +181,38 @@ public sealed class GeminiAiSubtitleAnalyzerTests : IDisposable
     }
 
     [Fact]
+    public async Task AnalyzeAsync_ModelOverloaded_RetriesThenExplainsWithoutEchoingBody()
+    {
+        const string body = """{"error":{"code":503,"message":"This model is currently experiencing high demand. private-subtitle","status":"UNAVAILABLE"}}""";
+        await using var server = new LoopbackGeminiServer((_, _) => new GeminiStubResponse(503, body, "Retry-After: 0\r\n"));
+
+        var error = await Assert.ThrowsAsync<IOException>(() => Analyzer(server).AnalyzeAsync(Batch()));
+
+        Assert.Equal(AiAnalysisHttp.MaxAttempts, server.Requests.Count);
+        Assert.Contains("HTTP 503", error.Message);
+        Assert.Contains("overloaded", error.Message);
+        Assert.Contains("Completed batches were saved", error.Message);
+        Assert.DoesNotContain("private-subtitle", error.ToString());
+    }
+
+    [Fact]
+    public void Backoff_ServerErrors_SpanSeveralMinutesBeforeGivingUp()
+    {
+        var total = Enumerable.Range(0, AiAnalysisHttp.MaxAttempts - 1)
+            .Aggregate(TimeSpan.Zero, (sum, attempt) => sum + AiAnalysisHttp.Backoff(attempt, rateLimited: false));
+
+        Assert.InRange(total, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(5));
+    }
+
+    [Theory]
+    [InlineData(503, "", true)]
+    [InlineData(500, "The model is overloaded.", true)]
+    [InlineData(502, "Bad gateway", false)]
+    [InlineData(429, "overloaded", false)]
+    public void IsOverloaded_RecognisesHighDemand(int status, string body, bool expected) =>
+        Assert.Equal(expected, AiAnalysisHttp.IsOverloaded((System.Net.HttpStatusCode)status, body));
+
+    [Fact]
     public async Task AnalyzeAsync_LongRetryAfter_StopsInsteadOfRetryingEarly()
     {
         await using var server = new LoopbackGeminiServer((_, _) => new GeminiStubResponse(429, "{}", "Retry-After: 900\r\n"));

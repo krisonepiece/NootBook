@@ -11,7 +11,7 @@ namespace NootBook.Infrastructure.Analysis;
 internal static partial class AiAnalysisHttp
 {
     /// <summary>Attempts for rate limits, server errors and dropped connections.</summary>
-    internal const int MaxAttempts = 6;
+    internal const int MaxAttempts = 8;
 
     /// <summary>Longest server-requested wait that is honoured automatically.</summary>
     internal static readonly TimeSpan MaxServerWait = TimeSpan.FromMinutes(5);
@@ -69,11 +69,10 @@ internal static partial class AiAnalysisHttp
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    throw ProviderError(status, provider);
+                    throw ProviderError(status, provider, overloaded: false);
                 }
 
-                var error = status == HttpStatusCode.TooManyRequests
-                    ? await ReadErrorTextAsync(response.Content, timeout.Token) : "";
+                var error = await ReadErrorTextAsync(response.Content, timeout.Token);
                 if (status == HttpStatusCode.TooManyRequests)
                 {
                     pacer.RateLimited();
@@ -86,7 +85,7 @@ internal static partial class AiAnalysisHttp
                 if (attempt == MaxAttempts - 1)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    throw ProviderError(status, provider);
+                    throw ProviderError(status, provider, IsOverloaded(status, error));
                 }
 
                 var hint = ServerRetryDelay(response, error);
@@ -96,7 +95,9 @@ internal static partial class AiAnalysisHttp
                 }
 
                 retryDelay = hint ?? Backoff(attempt, status == HttpStatusCode.TooManyRequests);
-                reason = status == HttpStatusCode.TooManyRequests ? "rate limit reached (HTTP 429)" : $"server busy (HTTP {(int)status})";
+                reason = status == HttpStatusCode.TooManyRequests ? "rate limit reached (HTTP 429)"
+                    : IsOverloaded(status, error) ? $"the model is overloaded by high demand (HTTP {(int)status})"
+                    : $"server busy (HTTP {(int)status})";
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -125,10 +126,11 @@ internal static partial class AiAnalysisHttp
         }
     }
 
-    // Exponential backoff with jitter. Rate limits start higher because most quotas are per minute.
-    private static TimeSpan Backoff(int attempt, bool rateLimited)
+    // Exponential backoff with jitter. Server errors start at 4 s so the attempts span about four minutes: an
+    // overloaded model (Gemini HTTP 503 "high demand") usually recovers within minutes, not within half a minute.
+    internal static TimeSpan Backoff(int attempt, bool rateLimited)
     {
-        var baseMs = (rateLimited ? 2000 : 1000) * Math.Pow(2, attempt);
+        var baseMs = (rateLimited ? 2000 : 4000) * Math.Pow(2, attempt);
         var delay = TimeSpan.FromMilliseconds(baseMs + Random.Shared.Next(0, 1000));
         return delay > MaxBackoff ? MaxBackoff : delay;
     }
@@ -252,6 +254,12 @@ internal static partial class AiAnalysisHttp
         }
     }
 
+    // Gemini answers 503 UNAVAILABLE "This model is currently experiencing high demand"; other providers say "overloaded".
+    internal static bool IsOverloaded(HttpStatusCode status, string errorText) =>
+        status == HttpStatusCode.ServiceUnavailable ||
+        ((int)status >= 500 && (errorText.Contains("high demand", StringComparison.OrdinalIgnoreCase) ||
+            errorText.Contains("overloaded", StringComparison.OrdinalIgnoreCase)));
+
     private static bool IsTransient(HttpStatusCode status) =>
         status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status is >= 500 and <= 599;
 
@@ -280,8 +288,10 @@ internal static partial class AiAnalysisHttp
         }
     }
 
-    private static IOException ProviderError(HttpStatusCode status, string provider) => new(status switch
+    private static IOException ProviderError(HttpStatusCode status, string provider, bool overloaded) => new(status switch
     {
+        _ when overloaded => $"{provider} HTTP {(int)status}: The model is overloaded by high demand on the provider's side. Automatic retries did not get through. Completed batches were saved. Try again in a few minutes or switch to another model.",
+        >= HttpStatusCode.InternalServerError => $"{provider} HTTP {(int)status}: The server had a temporary error and retries were exhausted. Completed batches were saved. Try again in a few minutes.",
         HttpStatusCode.BadRequest => $"{provider} HTTP 400: The server rejected the request. Check the model parameters and output schema. Completed batches can be reused.",
         HttpStatusCode.Unauthorized => $"{provider} HTTP 401: Authentication failed. Check the API key or bearer token for this endpoint.",
         HttpStatusCode.Forbidden => $"{provider} HTTP 403: Access denied. Check authentication, routing, and permissions in the API or reverse proxy logs.",
