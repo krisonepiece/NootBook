@@ -228,7 +228,7 @@ public static partial class SubtitleAligner
                     covered.Add(i);
             }
 
-            // A one-character piece ("嗨，莉莉") is too short to place by timing alone.
+            // A one-character piece ("好，開演") is too short to place by timing alone.
             var commas = Commas().Matches(segment.Text).Select(m => m.Index + m.Length)
                 .Where(p => Letters(segment.Text[..p]) >= 2 && Letters(segment.Text[p..]) >= 2).ToList();
             var cuts = new SortedSet<int>();

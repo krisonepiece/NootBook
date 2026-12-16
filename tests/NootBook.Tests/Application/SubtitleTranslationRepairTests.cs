@@ -98,12 +98,12 @@ public sealed class SubtitleTranslationRepairTests
     [Fact]
     public async Task Preview_RejectsNearbyTextThatTheVerifierFindsDoesNotTranslateTheWholeCue()
     {
-        var notebook = CreateNotebook(CreateLine("about her skirt? Sorry.", 0, AlignmentStatus.Unmatched),
-            CreateLine("I got it. Where's the baby oil?", 1, AlignmentStatus.Unmatched));
+        var notebook = CreateNotebook(CreateLine("by my robot hand? Sorry.", 0, AlignmentStatus.Unmatched),
+            CreateLine("I was young. Where's the ship?", 1, AlignmentStatus.Unmatched));
         SubtitleCue[] cues =
         [
-            new(1, TimeSpan.Zero, TimeSpan.FromSeconds(1), "老公，你對女兒的裙子沒意見嗎？"),
-            new(2, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "嬰兒油呢？在我們床頭櫃。"),
+            new(1, TimeSpan.Zero, TimeSpan.FromSeconds(1), "你為什麼不肯承認被我的機械手臂嚇壞了？"),
+            new(2, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "太空船呢？在控制室。"),
         ];
         var provider = new FakeProvider(new SubtitleTranslationFix(1, "realigned", cues[0].Text, [1]),
             new SubtitleTranslationFix(2, "realigned", cues[1].Text, [2])) { Verify = _ => [] };
@@ -115,16 +115,16 @@ public sealed class SubtitleTranslationRepairTests
         var verification = Assert.Single(provider.Batches, batch => batch.Verify is not null);
         Assert.Equal(2, verification.Verify!.Count);
         Assert.Contains("Sorry.", verification.Lines[0].Original);
-        Assert.Contains("I got it.", verification.Lines[1].Original);
+        Assert.Contains("I was young.", verification.Lines[1].Original);
         Assert.All(verification.Lines, line => Assert.Empty(line.Candidates));
     }
 
     [Fact]
     public async Task Preview_RetranslatesRejectedCueWithoutCopyingTheAdjacentAnswer()
     {
-        var notebook = CreateNotebook(CreateLine("I got it. Where's the baby oil?", 0, AlignmentStatus.Unmatched));
-        var cues = new[] { new SubtitleCue(2, TimeSpan.Zero, TimeSpan.FromSeconds(1), "嬰兒油呢？在我們床頭櫃。") };
-        const string translation = "我知道了。嬰兒油在哪裡？";
+        var notebook = CreateNotebook(CreateLine("I was young. Where's the ship?", 0, AlignmentStatus.Unmatched));
+        var cues = new[] { new SubtitleCue(2, TimeSpan.Zero, TimeSpan.FromSeconds(1), "太空船呢？在控制室。") };
+        const string translation = "我那時還年輕。太空船在哪裡？";
         var provider = new FakeProvider(new SubtitleTranslationFix(1, "realigned", cues[0].Text, [2]))
         {
             Verify = proposals => proposals.Where(proposal => proposal.Kind == "supplemented").ToArray(),

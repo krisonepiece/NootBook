@@ -40,12 +40,12 @@ public sealed class SubtitleAlignerTests
     {
         // One Chinese cue holds the end of one sentence and the start of the next.
         var result = SubtitleAligner.Align(
-            [Cue(1, 0, 3, "Why are you yelling at us?"), Cue(2, 3, 5, "Just text me. That's not gonna happen.")],
-            [new SubtitleCue(1, TimeSpan.Zero, TimeSpan.FromSeconds(4), "你們吼也沒用 就傳簡訊嘛") { RawText = "你們吼也沒用\n就傳簡訊嘛" },
-             Cue(2, 4, 5, "想得美")]);
+            [Cue(1, 0, 3, "You have your robotics..."), Cue(2, 3, 5, "...and I just want to be awesome in space.")],
+            [new SubtitleCue(1, TimeSpan.Zero, TimeSpan.FromSeconds(4), "你熱愛機械工學 而我只是想") { RawText = "你熱愛機械工學\n而我只是想" },
+             Cue(2, 4, 5, "去太空中耍帥一下")]);
 
-        Assert.Equal("你們吼也沒用", result[0].Translation);
-        Assert.Equal("就傳簡訊嘛 想得美", result[1].Translation);
+        Assert.Equal("你熱愛機械工學", result[0].Translation);
+        Assert.Equal("而我只是想 去太空中耍帥一下", result[1].Translation);
         Assert.All(result, dialogue => Assert.Equal(AlignmentStatus.Matched, dialogue.AlignmentStatus));
         Assert.Equal([1, 2], result[1].TranslationCueSequences);
     }
@@ -53,21 +53,21 @@ public sealed class SubtitleAlignerTests
     [Fact]
     public void Align_SpeakerDashes_SplitBetweenOriginals()
     {
-        var result = SubtitleAligner.Align([Cue(1, 0, 2, "Luke is stuck again."), Cue(2, 2, 4, "I got it.")],
-            [Cue(1, 0, 4, "-路克的頭又卡住了 -我去救他")]);
+        var result = SubtitleAligner.Align([Cue(1, 0, 2, "Look Celia."), Cue(2, 2, 4, "We have to follow our passions.")],
+            [Cue(1, 0, 4, "-聽著希莉亞 -我們必須順著我們的感覺走")]);
 
-        Assert.Equal("路克的頭又卡住了", result[0].Translation);
-        Assert.Equal("我去救他", result[1].Translation);
+        Assert.Equal("聽著希莉亞", result[0].Translation);
+        Assert.Equal("我們必須順著我們的感覺走", result[1].Translation);
     }
 
     [Fact]
     public void Align_PunctuatedSegmentSpanningTwoOriginals_SplitsAtComma()
     {
-        var result = SubtitleAligner.Align([Cue(1, 0, 2, "I come from a small village."), Cue(2, 2, 4, "Very poor but beautiful.")],
-            [Cue(1, 0, 4, "我是鄉下人，村子很窮但是很美")]);
+        var result = SubtitleAligner.Align([Cue(1, 0, 2, "Okay, they're coming."), Cue(2, 2, 4, "Two minutes left!")],
+            [Cue(1, 0, 4, "它們已經來了，還有兩分鐘")]);
 
-        Assert.Equal("我是鄉下人", result[0].Translation);
-        Assert.Equal("村子很窮但是很美", result[1].Translation);
+        Assert.Equal("它們已經來了", result[0].Translation);
+        Assert.Equal("還有兩分鐘", result[1].Translation);
     }
 
     [Fact]

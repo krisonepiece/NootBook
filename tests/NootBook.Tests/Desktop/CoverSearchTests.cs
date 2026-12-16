@@ -6,10 +6,10 @@ namespace NootBook.Tests.Desktop;
 public sealed class CoverSearchTests
 {
     [Theory]
-    [InlineData("Modern Family S01E01", "TV", "Modern Family")]
-    [InlineData("S01E01", "Modern Family", "Modern Family")]
+    [InlineData("Tears of Steel S01E01", "TV", "Tears of Steel")]
+    [InlineData("S01E01", "Tears of Steel", "Tears of Steel")]
     [InlineData("S01E01", null, "S01E01")]
-    [InlineData("摩登家庭", "TV", "摩登家庭")]
+    [InlineData("鋼鐵之淚", "TV", "鋼鐵之淚")]
     public void SuggestedTitle_UsesSeriesNameInsteadOfEpisodeCode(string title, string? category, string expected)
     {
         var entry = new LibraryEntry(Guid.NewGuid(), title, "unused", "en", "zh-Hant", DateTimeOffset.UtcNow, category);
@@ -19,9 +19,9 @@ public sealed class CoverSearchTests
     [Fact]
     public void SearchUrl_EncodesUserTextWithoutChangingDestination()
     {
-        var uri = CoverSearch.Url(" 摩登家庭 & other? #test ");
+        var uri = CoverSearch.Url(" 鋼鐵之淚 & other? #test ");
         Assert.Equal("www.google.com", uri.Host);
         var query = uri.Query.Split('&').Single(part => part.StartsWith("q=", StringComparison.Ordinal));
-        Assert.Equal("摩登家庭 & other? #test poster", Uri.UnescapeDataString(query[2..]));
+        Assert.Equal("鋼鐵之淚 & other? #test poster", Uri.UnescapeDataString(query[2..]));
     }
 }

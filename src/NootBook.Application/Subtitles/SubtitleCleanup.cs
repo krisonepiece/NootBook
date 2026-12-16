@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace NootBook.Application.Subtitles;
 
 /// <summary>What a batch cleanup removes from subtitle text.</summary>
-/// <param name="Annotations">Bracketed notes such as [Sighs], (laughs), [Claire], （笑）, 【旁白】.</param>
-/// <param name="SpeakerPrefixes">Leading speaker names such as "CLAIRE:" or "Phil:".</param>
+/// <param name="Annotations">Bracketed notes such as [Sighs], (laughs), [Celia], （笑）, 【旁白】.</param>
+/// <param name="SpeakerPrefixes">Leading speaker names such as "CELIA:" or "Thom:".</param>
 /// <param name="MusicSymbols">♪ and ♫ markers.</param>
 /// <param name="DialogueDashes">Leading "- " that marks a change of speaker.</param>
 /// <param name="FormattingTags">HTML-like and ASS override tags such as &lt;i&gt; or {\an8}.</param>
@@ -53,7 +53,7 @@ public static partial class SubtitleCleanup
     [GeneratedRegex(@"\[[^\]\n]{1,60}\]|\([^)\n]{1,60}\)|（[^）\n]{1,60}）|【[^】\n]{1,60}】")]
     private static partial Regex Annotation();
 
-    // A speaker dash left at the end of a line once the annotation after it is gone: "Penalty? - [Whistle]".
+    // A speaker dash left at the end of a line once the annotation after it is gone: "Left! - [Alarm]".
     [GeneratedRegex(@"(?m)[ \t]+[-–—][ \t]*$")]
     private static partial Regex DanglingDash();
 
