@@ -25,8 +25,11 @@ internal static class PiperVoiceSettings
     }
 
     // Each voice: name on the first line, state, language and size in 12px underneath; the voice in use is tagged.
+    // Avalonia can build the template with null data (for example while the list is being refilled).
     private static Avalonia.Controls.Templates.FuncDataTemplate<VoiceRow> VoiceTemplate() => new((row, _) =>
     {
+        if (row is null)
+            return null;
         var details = new List<string> { UiStrings.Get(row.Downloaded ? "UiVoiceDownloaded" : "UiVoiceNotDownloaded") };
         if (row.Language is { } language)
             details.Add(language);
