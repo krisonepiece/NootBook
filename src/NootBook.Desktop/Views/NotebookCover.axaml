@@ -1,12 +1,15 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="NootBook.Desktop.Views.NotebookCover">
-    <Border Background="{DynamicResource ShelfIconSurfaceBrush}" ClipToBounds="True" CornerRadius="8">
+             x:Class="NootBook.Desktop.Views.NotebookCover"
+             CornerRadius="8">
+    <!-- Cover cropped to its box (shelf 2:3). Without an image: surface-2 with the notebook icon. -->
+    <Border Background="{DynamicResource Surface2Brush}" ClipToBounds="True"
+            CornerRadius="{Binding $parent[UserControl].CornerRadius}">
         <Grid>
-            <PathIcon x:Name="Fallback" Data="{StaticResource IconNotebook}" Width="44" Height="44"
-                      Foreground="{DynamicResource LibraryNotebookBrush}"
+            <PathIcon x:Name="Fallback" Data="{StaticResource IconNotebook}" Width="40" Height="40"
+                      Foreground="{DynamicResource SecondaryTextBrush}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Image x:Name="CoverImage" Stretch="Uniform" />
+            <Image x:Name="CoverImage" Stretch="UniformToFill" />
         </Grid>
     </Border>
 </UserControl>

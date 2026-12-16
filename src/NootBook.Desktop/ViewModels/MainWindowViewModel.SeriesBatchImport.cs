@@ -10,11 +10,34 @@ namespace NootBook.Desktop.ViewModels;
 
 public partial class MainWindowViewModel
 {
-    internal async Task ImportSeriesBatchAsync(NotebookGroupViewModel group, IReadOnlyList<SeriesBatchItem> items,
+    /// <summary>The existing series with this name (ignoring case), or a new series id when there is none.</summary>
+    internal (Guid Id, string Name) ResolveSeries(string name)
+    {
+        name = name.Trim();
+        var existing = GetMediaGroups(MediaKind.Series)
+            .FirstOrDefault(choice => string.Equals(choice.GroupName, name, StringComparison.CurrentCultureIgnoreCase));
+        return existing is null ? (Guid.NewGuid(), name) : (existing.GroupId, existing.GroupName);
+    }
+
+    /// <summary>Source and target language of the most recently opened notebook, for new imports.</summary>
+    internal (string Source, string Target) RecentLanguages() =>
+        RecentNotebook is { } recent ? (recent.SourceLanguage, recent.TargetLanguage) : ("en", "zh-Hant");
+
+    internal Task ImportSeriesBatchAsync(NotebookGroupViewModel group, IReadOnlyList<SeriesBatchItem> items,
         string sourceLanguage, string targetLanguage, Action<SeriesBatchResult> report, CancellationToken token)
     {
         if (!group.IsSeries || CreateGroup((MediaKind.Series, group.Id)) is not { } current)
             throw new UiException("UiNotebookChanged");
+        return ImportSeriesBatchAsync(group.Id, current.Title, items, sourceLanguage, targetLanguage, report, token);
+    }
+
+    /// <summary>Imports episodes into an existing series, or starts a new one when <paramref name="groupId"/> is unused.</summary>
+    internal async Task ImportSeriesBatchAsync(Guid groupId, string groupName, IReadOnlyList<SeriesBatchItem> items,
+        string sourceLanguage, string targetLanguage, Action<SeriesBatchResult> report, CancellationToken token)
+    {
+        groupName = CreateGroup((MediaKind.Series, groupId))?.Title ?? groupName.Trim();
+        if (groupName.Length == 0)
+            throw new UiException("UiNotebookNameRequired");
         sourceLanguage = LanguageTag.Normalize(sourceLanguage);
         targetLanguage = LanguageTag.Normalize(targetLanguage);
         var root = Path.GetFullPath(LocalApplicationStorage.GetPath("Notebooks"));
@@ -30,7 +53,7 @@ public partial class MainWindowViewModel
                 var ownsDestination = false;
                 try
                 {
-                    var details = new NotebookMediaDetails(group.Id, current.Title, item.Season, item.Episode);
+                    var details = new NotebookMediaDetails(groupId, groupName, item.Season, item.Episode);
                     CheckGroupPosition(MediaKind.Series, details);
                     if (item.Episode is { } episode && seen.Contains((item.Season, episode)))
                         throw new UiException("UiSeriesBatchDuplicate");

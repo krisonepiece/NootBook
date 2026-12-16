@@ -26,7 +26,28 @@ public partial class MainWindowViewModel
 
     /// <summary>Material type and position of the recent notebook.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecentDetail))]
     public partial string? RecentMaterialLabel { get; private set; }
+
+    /// <summary>Study progress of the recent notebook (0–1); see <see cref="HasRecentProgress"/>.</summary>
+    [ObservableProperty]
+    public partial double RecentProgress { get; private set; }
+
+    /// <summary>Whether the recent notebook has a known progress to draw.</summary>
+    [ObservableProperty]
+    public partial bool HasRecentProgress { get; private set; }
+
+    /// <summary>The 繼續學習 row is shown only on the unfiltered shelf.</summary>
+    [ObservableProperty]
+    public partial bool ShowRecent { get; private set; }
+
+    /// <summary>Label of the selected material type, shown as a clearable chip.</summary>
+    [ObservableProperty]
+    public partial string? ShelfKindLabel { get; private set; }
+
+    /// <summary>Number of covers on the filtered shelf.</summary>
+    [ObservableProperty]
+    public partial int ShelfCardCount { get; private set; }
 
     /// <summary>Cover of the recent notebook: its own, or its series or course cover.</summary>
     [ObservableProperty]
@@ -120,9 +141,32 @@ public partial class MainWindowViewModel
             : progress?.HasActivity == true ? "UiMediaInProgress" : "UiMediaNotStarted");
     }
 
+    /// <summary>Completed = 1; otherwise the furthest video position over the length, when both are known.</summary>
+    private double? ProgressFraction(LibraryEntry entry) => shelfProgress.GetValueOrDefault(entry.NotebookId) switch
+    {
+        { IsCompleted: true } => 1,
+        { VideoPositionMs: > 0 and var position } when entry.DurationMs is > 0 and var length =>
+            Math.Clamp((double)position / length, 0, 1),
+        _ => null,
+    };
+
+    /// <summary>m:ss (h:mm:ss past an hour), per design §3.</summary>
+    internal static string ClockLabel(long milliseconds)
+    {
+        var time = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
+        return time.TotalHours >= 1
+            ? time.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : time.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private void RefreshShelfDisplays()
     {
         RecentMaterialLabel = RecentNotebook is { } recent ? $"{MaterialLabel(recent)} · {ProgressLabel(recent)}" : null;
+        var recentProgress = RecentNotebook is { } current ? ProgressFraction(current) : null;
+        RecentProgress = recentProgress ?? 0;
+        HasRecentProgress = recentProgress is not null;
+        ShelfKindLabel = SelectedShelfKindIndex is >= 1 and <= 5 ? NotebookKindLabel.For((MediaKind)(SelectedShelfKindIndex - 1)) : null;
+        ShowRecent = RecentNotebook is not null && ShelfQuery.Trim().Length == 0 && ShelfCategory is null && ShelfKindLabel is null;
         RecentDurationLabel = DurationLabel.For(RecentNotebook?.DurationMs);
         RecentCoverPath = RecentNotebook is { } latest ? EffectiveCover(latest) : null;
         ShelfDisplays.Clear();
@@ -145,6 +189,7 @@ public partial class MainWindowViewModel
             if (cards.Count > 0)
                 ShelfDisplays.Add(new(folder.Name, cards, showHeadings));
         }
+        ShelfCardCount = ShelfDisplays.Sum(folder => folder.Cards.Count);
     }
 
     private static IOrderedEnumerable<LibraryEntry> SortMembers(IEnumerable<LibraryEntry> entries) => entries
@@ -162,7 +207,11 @@ public partial class MainWindowViewModel
 
         var members = SortMembers(entries).Select(entry => new NotebookGroupMember(entry,
             WithDuration(NotebookGroupViewModel.PositionLabel(key.Kind, entry.MediaDetails), entry), ProgressLabel(entry),
-            shelfProgress.GetValueOrDefault(entry.NotebookId))).ToArray();
+            shelfProgress.GetValueOrDefault(entry.NotebookId))
+            {
+                Fraction = ProgressFraction(entry) ?? 0,
+                Duration = DurationLabel.For(entry.DurationMs),
+            }).ToArray();
         var cover = GroupCover(key.Id, entries);
         NotebookGroupViewModel group = null!;
         group = new NotebookGroupViewModel(key.Id, key.Kind, title, cover, members,
