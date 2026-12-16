@@ -47,10 +47,12 @@ internal sealed class AudioRangeEditor : StackPanel
         startMs = Math.Clamp(start, viewStart, viewEnd);
         endMs = Math.Clamp(end, startMs + 1, viewEnd);
 
-        rail.Bind(Border.BackgroundProperty, rail.GetResourceObservable("OutlineBrush"));
-        selection.Bind(Border.BackgroundProperty, selection.GetResourceObservable("SystemControlHighlightAccentBrush"));
-        startHandle.Bind(Border.BorderBrushProperty, startHandle.GetResourceObservable("SystemControlHighlightAccentBrush"));
-        endHandle.Bind(Border.BorderBrushProperty, endHandle.GetResourceObservable("SystemControlHighlightAccentBrush"));
+        rail.Bind(Border.BackgroundProperty, rail.GetResourceObservable("LineStrongBrush"));
+        selection.Bind(Border.BackgroundProperty, selection.GetResourceObservable("AccentBrush"));
+        startHandle.Bind(Border.BorderBrushProperty, startHandle.GetResourceObservable("AccentBrush"));
+        endHandle.Bind(Border.BorderBrushProperty, endHandle.GetResourceObservable("AccentBrush"));
+        startHandle.Bind(Border.BackgroundProperty, startHandle.GetResourceObservable("SurfaceBrush"));
+        endHandle.Bind(Border.BackgroundProperty, endHandle.GetResourceObservable("SurfaceBrush"));
         track.Children.Add(rail);
         track.Children.Add(selection);
         track.Children.Add(startHandle);
@@ -93,18 +95,19 @@ internal sealed class AudioRangeEditor : StackPanel
     private static Border Handle() => new()
     {
         Width = HandleWidth, Height = 22, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(2),
-        Background = Brushes.White, Cursor = new Cursor(StandardCursorType.SizeWestEast),
+        Cursor = new Cursor(StandardCursorType.SizeWestEast),
     };
 
     private static TextBlock TimeText() => new()
     {
-        FontFamily = new FontFamily("Consolas, monospace"), VerticalAlignment = VerticalAlignment.Center,
+        Classes = { "mono" },
+        VerticalAlignment = VerticalAlignment.Center,
         MinWidth = 96, TextAlignment = TextAlignment.Center,
     };
 
     private static TextBlock Caption(string text) => new()
     {
-        Text = text, FontFamily = new FontFamily("Consolas, monospace"), Classes = { "cardHint" },
+        Text = text, Classes = { "cardHint", "mono" },
     };
 
     private Control Field(string labelKey, TextBlock value, bool isStart)

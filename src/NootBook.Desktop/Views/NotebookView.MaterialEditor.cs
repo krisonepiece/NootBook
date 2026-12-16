@@ -7,7 +7,7 @@ namespace NootBook.Desktop.Views;
 
 public partial class NotebookView
 {
-    private async void OnEditNotebook(object? sender, RoutedEventArgs e) => await ShowNotebookEditorAsync(sender as Control, false);
+    private async void OnEditNotebook(object? sender, RoutedEventArgs e) => await ShowNotebookEditorAsync(NotebookMore, false);
 
     private async void OnManageNotebookSubtitles(object? sender, RoutedEventArgs e) => await ShowNotebookEditorAsync(sender as Control, true);
 

@@ -151,7 +151,6 @@ public partial class NotebookViewModel
             return;
         }
 
-        IsDeleteConfirmationVisible = false;
         IsMergeConfirmationVisible = false;
         SplitTime = "";
         SplitFirstText = EditOriginal;
@@ -203,7 +202,6 @@ public partial class NotebookViewModel
             return;
         }
 
-        IsDeleteConfirmationVisible = false;
         IsSplitVisible = false;
         IsMergeConfirmationVisible = true;
     }
@@ -335,7 +333,6 @@ public partial class NotebookViewModel
             await ReloadEditedNotebookAsync(committed);
             Selected = VisibleDialogues.FirstOrDefault(d => d.Dialogue.Id == selectedId)
                 ?? (VisibleDialogues.Count == 0 ? null : VisibleDialogues[Math.Clamp(index, 0, VisibleDialogues.Count - 1)]);
-            IsDeleteConfirmationVisible = false;
             IsSplitVisible = false;
             IsMergeConfirmationVisible = false;
             Message = successMessage;

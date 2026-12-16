@@ -39,10 +39,10 @@ internal sealed class CardAudioEditor : IDisposable
         var label = UiStrings.Get("UiAudioPreview");
         AutomationProperties.SetName(preview, label);
         ToolTip.SetTip(preview, label);
-        preview.Content = new PathIcon { Width = 16, Height = 16, Data = (Geometry?)owner.FindResource("IconPlay") };
+        preview.Content = new PathIcon { Data = (Geometry?)owner.FindResource("IconPlay") };
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var header = new Grid { ColumnDefinitions = new("*,Auto") };
-        header.Children.Add(new TextBlock { Text = UiStrings.Get("UiCardAudioClip"), FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = UiStrings.Get("UiCardAudioClip"), Classes = { "fieldLabel" }, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         Grid.SetColumn(preview, 1);
         header.Children.Add(preview);
         Panel.Children.Add(header);

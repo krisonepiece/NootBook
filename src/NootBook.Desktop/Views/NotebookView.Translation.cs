@@ -67,9 +67,10 @@ public partial class NotebookView
             Content = UiStrings.Get("UiSubtitleRepairSupplement"),
             IsChecked = totalPending > 0 && !available.Any(line => line.RequiresReview),
         };
-        var preview = new Button { Content = UiStrings.Get("UiSubtitleRepairPreview"), IsDefault = true, Classes = { "accent" } };
+        // Only one of preview / apply shows at a time, so the dialog keeps a single primary action.
+        var preview = DialogShell.Primary(UiStrings.Get("UiSubtitleRepairPreview"));
         var apply = new Button { Content = UiStrings.Get("UiSubtitleRepairApply"), IsVisible = false, Classes = { "accent" } };
-        var close = new Button { Content = UiStrings.Get("UiSubtitleRepairCancel"), IsCancel = true };
+        var close = DialogShell.Cancel(UiStrings.Get("UiSubtitleRepairCancel"));
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         status.SetValue(AutomationProperties.LiveSettingProperty, AutomationLiveSetting.Polite);
         var results = new ListBox
@@ -82,33 +83,15 @@ public partial class NotebookView
             }),
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(results, ScrollBarVisibility.Disabled);
-        var settings = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
+        var settings = new StackPanel { Spacing = 12 };
         settings.Children.Add(choices);
         settings.Children.Add(mode);
         if (scope.Items.Count > 1)
             settings.Children.Add(scope);
         settings.Children.Add(supplement);
         settings.Children.Add(status);
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0),
-        };
-        actions.Children.Add(preview);
-        actions.Children.Add(apply);
-        actions.Children.Add(close);
-        var panel = new DockPanel { Margin = new Thickness(24) };
-        DockPanel.SetDock(settings, Dock.Top);
-        DockPanel.SetDock(actions, Dock.Bottom);
-        panel.Children.Add(settings);
-        panel.Children.Add(actions);
-        panel.Children.Add(results);
-        var dialog = new Window
-        {
-            Title = UiStrings.Get("UiSubtitleRepair"), Width = 650, MinWidth = 440, MinHeight = 235, MaxHeight = 640,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel,
-        };
+        var panel = new StackPanel { Spacing = 16, Children = { settings, results } };
+        var dialog = DialogShell.Create(UiStrings.Get("UiSubtitleRepair"), panel, [close, preview, apply], wide: true);
 
         using var lifetime = new CancellationTokenSource();
         TranslationRepairDraft? draft = null;
