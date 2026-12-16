@@ -1010,7 +1010,7 @@
     "UiExpressionSummary": "Adopted {0} | AI drafts {1} | Sources needing review {2}",
     "UiPackPreviewSummary": "“{0}” · {1} lines · {2} · {3} · Revision {4}\n",
     "UiPackPreviewProvenance": "Source {0} · Rights {1}",
-    "UiLibraryEntryRemoved": "Removed “{0}” from the library (files remain in {1}).",
+    "UiLibraryEntryRemoved": "Removed “{0}” from the library.",
     "UiNotebookOpened": "Opened “{0}”.",
     "UiNotebookAnalysisScope": "Scope: the {0} dialogues in this notebook and dialogues rebuilt from source subtitles (regardless of the “Only show items needing review” filter).",
     "UiOffsetPreviewSummary": "{0} lines in total, {1} needing review. First 5 lines:\n",

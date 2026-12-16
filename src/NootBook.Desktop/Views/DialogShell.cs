@@ -48,7 +48,8 @@ internal static class DialogShell
         };
         var dialog = new Window
         {
-            Title = title,
+            // The in-content 20px heading is the visible title; keep the native caption empty to avoid showing it twice.
+            Title = string.Empty,
             Width = wide ? WideWidth : Width,
             MaxHeight = 760,
             SizeToContent = SizeToContent.Height,

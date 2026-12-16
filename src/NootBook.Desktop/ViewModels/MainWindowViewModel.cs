@@ -471,7 +471,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             CurrentPage = null;
         await RefreshAsync();
         RefreshOrCloseOpenGroup();
-        ShowUndoToast(string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title, entry.Directory),
+        ShowUndoToast(string.Format(UiStrings.Get("UiLibraryEntryRemoved"), entry.Title),
             () => RestoreNotebookAsync(entry));
     });
 

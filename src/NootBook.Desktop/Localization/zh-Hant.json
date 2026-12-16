@@ -1010,7 +1010,7 @@
     "UiExpressionSummary": "已採用 {0}｜AI 草稿 {1}｜來源需確認 {2}",
     "UiPackPreviewSummary": "「{0}」 · {1} 句 · {2} · {3} · 修訂 {4}\n",
     "UiPackPreviewProvenance": "來源 {0} · 權利 {1}",
-    "UiLibraryEntryRemoved": "已從 Library 移除「{0}」（檔案仍保留在 {1}）。",
+    "UiLibraryEntryRemoved": "已從書架移除「{0}」。",
     "UiNotebookOpened": "已開啟「{0}」。",
     "UiNotebookAnalysisScope": "範圍：此 Notebook 的 {0} 筆台詞及原始字幕重建後的台詞（不受「只顯示待審閱」篩選限制）。",
     "UiOffsetPreviewSummary": "共 {0} 句，待審閱 {1} 句。前 5 句：\n",
