@@ -1,21 +1,29 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:NootBook.Desktop.Views"
              x:Class="NootBook.Desktop.Views.AppUpdateView">
-    <Border Classes="studySection">
-        <StackPanel Spacing="12">
-            <TextBlock Text="NootBook" FontSize="18" FontWeight="SemiBold" />
-            <TextBlock x:Name="VersionText" TextWrapping="Wrap" />
-            <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <ProgressBar x:Name="UpdateProgress" IsVisible="False" AutomationProperties.Name="{DynamicResource UiUpdateProgress}" />
-            <WrapPanel ItemSpacing="8" LineSpacing="8">
-                <Button x:Name="CheckUpdate" Content="{DynamicResource UiUpdateCheck}" Click="OnCheckUpdate" IsEnabled="False" />
-                <Button x:Name="DownloadUpdate" Content="{DynamicResource UiUpdateDownload}" Click="OnDownloadUpdate"
-                        Classes="accent" IsVisible="False" />
-                <Button x:Name="RestartUpdate" Content="{DynamicResource UiUpdateRestart}" Click="OnRestartUpdate"
-                        Classes="accent" IsVisible="False" />
-            </WrapPanel>
-            <CheckBox x:Name="CheckOnStartup" Content="{DynamicResource UiUpdateCheckOnStartup}"
-                      IsCheckedChanged="OnCheckOnStartupChanged" />
-        </StackPanel>
-    </Border>
+    <StackPanel>
+        <views:SettingRow x:Name="VersionRow">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="CheckUpdate" Classes="small" Click="OnCheckUpdate" IsEnabled="False">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" />
+                        <TextBlock Text="{DynamicResource UiUpdateCheck}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="DownloadUpdate" Classes="small accent" Click="OnDownloadUpdate" IsVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconImport}" Width="16" Height="16" />
+                        <TextBlock Text="{DynamicResource UiUpdateDownload}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RestartUpdate" Classes="small accent" Content="{DynamicResource UiUpdateRestart}" Click="OnRestartUpdate" IsVisible="False" />
+            </StackPanel>
+        </views:SettingRow>
+        <ProgressBar x:Name="UpdateProgress" IsVisible="False" Margin="0,0,0,12" AutomationProperties.Name="{DynamicResource UiUpdateProgress}" />
+        <views:SettingRow Title="{DynamicResource UiUpdateCheckOnStartup}" Description="{DynamicResource UiUpdateCheckOnStartupHelp}">
+            <ToggleSwitch x:Name="CheckOnStartup" OnContent="" OffContent="" IsCheckedChanged="OnCheckOnStartupChanged"
+                          AutomationProperties.Name="{DynamicResource UiUpdateCheckOnStartup}" />
+        </views:SettingRow>
+    </StackPanel>
 </UserControl>

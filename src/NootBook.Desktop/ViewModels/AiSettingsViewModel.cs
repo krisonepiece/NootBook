@@ -104,6 +104,10 @@ public partial class AiSettingsViewModel(IAiConfigurationStore store, IAiAnalyze
     [ObservableProperty]
     public partial bool UseMaxCompletionTokens { get; set; }
 
+    /// <summary>Whether the advanced analysis fields are shown; opens by itself when the profile sets any of them.</summary>
+    [ObservableProperty]
+    public partial bool IsAdvancedExpanded { get; set; }
+
     /// <summary>Whether to clear the saved key on save.</summary>
     [ObservableProperty]
     public partial bool ClearSavedKey { get; set; }
@@ -260,6 +264,8 @@ public partial class AiSettingsViewModel(IAiConfigurationStore store, IAiAnalyze
         Temperature = options?.Temperature?.ToString();
         OllamaContextLength = options?.OllamaContextLength?.ToString();
         UseMaxCompletionTokens = options?.UseMaxCompletionTokens == true;
+        IsAdvancedExpanded = options is { } set && (set.BatchSize ?? set.MaxPromptTokens ?? set.MaxOutputTokens ?? set.TimeoutSeconds
+            ?? set.OllamaContextLength) is not null || options?.Temperature is not null || UseMaxCompletionTokens;
     }
 
     private AiAnalysisOptions ReadOptions()
