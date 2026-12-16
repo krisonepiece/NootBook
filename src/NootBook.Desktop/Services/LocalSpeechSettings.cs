@@ -17,6 +17,13 @@ internal sealed class LocalSpeechSettings : ITtsService
     internal static Task InstallPiperAsync(IProgress<RuntimeInstallProgress>? progress, CancellationToken token) =>
         PiperRuntimeInstaller.InstallAsync(PiperPath, progress, token);
 
+    internal static Task InstallChineseSupportAsync(IProgress<RuntimeInstallProgress>? progress, CancellationToken token) =>
+        PiperRuntimeInstaller.InstallChineseAsync(PiperPath, progress, token);
+
+    /// <summary>Whether Chinese voices would run on the app-managed runtime before its Chinese support is installed.</summary>
+    internal async Task<bool> NeedsChineseSupportAsync(CancellationToken token) =>
+        FindPiper(await LoadAsync(token)) is { Python: true } && !PiperRuntimeInstaller.HasChineseSupport(PiperPath);
+
     internal async Task<bool> HasPiperAsync(CancellationToken token)
     {
         var settings = await LoadAsync(token);
@@ -76,6 +83,9 @@ internal sealed class LocalSpeechSettings : ITtsService
         var settings = await LoadAsync(cancellationToken);
         var model = settings.Voices?.FirstOrDefault(pair => pair.Key.Equals(language, StringComparison.OrdinalIgnoreCase)).Value ??
             settings.Voices?.FirstOrDefault(pair => pair.Key.Split('-')[0].Equals(language.Split('-')[0], StringComparison.OrdinalIgnoreCase)).Value;
+        // A Chinese voice chosen before Chinese support existed would fail inside Piper with a Python import error.
+        if (language.Split('-')[0].Equals("zh", StringComparison.OrdinalIgnoreCase) && await NeedsChineseSupportAsync(cancellationToken))
+            throw new UiException("UiChineseSupportMissing");
         return await SynthesizeWithCacheAsync(settings with { Model = model ?? settings.Model }, text, language, speed, cancellationToken);
     }
 

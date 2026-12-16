@@ -11,7 +11,7 @@ namespace NootBook.Infrastructure.Media;
 /// <param name="executable">Piper CLI or Python executable.</param>
 /// <param name="modelPath">Local Piper voice model.</param>
 /// <param name="cacheDirectory">Local synthesized audio directory.</param>
-/// <param name="usePythonModule">Run Piper as an isolated Python module.</param>
+/// <param name="usePythonModule">Run Piper as an isolated Python module of the app-managed runtime, from its install folder.</param>
 public sealed class PiperTtsService(string executable, string modelPath, string cacheDirectory, bool usePythonModule = false) : ITtsService
 {
     private static readonly ConcurrentDictionary<string, (ModelFiles Files, string ModelHash, string ConfigHash)> ModelHashes =
@@ -60,8 +60,21 @@ public sealed class PiperTtsService(string executable, string modelPath, string 
             },
         };
         if (usePythonModule)
+        {
             foreach (var argument in new[] { "-I", "-X", "utf8", "-m", "piper" })
                 process.StartInfo.ArgumentList.Add(argument);
+            // The app-managed runtime: Piper finds the Chinese g2pW model under its working directory, and the
+            // tokenizer that g2pW loads was cached there when Chinese support was installed.
+            if (Path.GetDirectoryName(Path.GetFullPath(executable)) is { } install)
+            {
+                process.StartInfo.WorkingDirectory = install;
+                foreach (var (key, value) in PiperRuntimeInstaller.HuggingFaceEnvironment(install, offline: true))
+                    if (value is null)
+                        process.StartInfo.Environment.Remove(key);
+                    else
+                        process.StartInfo.Environment[key] = value;
+            }
+        }
         foreach (var argument in new[] { "--model", modelPath, "--output_file", temporary, "--length_scale",
             (1 / speed).ToString("R", CultureInfo.InvariantCulture) })
             process.StartInfo.ArgumentList.Add(argument);
@@ -95,10 +108,11 @@ public sealed class PiperTtsService(string executable, string modelPath, string 
             await process.StandardInput.WriteLineAsync(text.ReplaceLineEndings(" ").AsMemory(), cancellationToken);
             process.StandardInput.Close();
             await process.WaitForExitAsync(cancellationToken);
-            _ = await errors;
+            var detail = (await errors).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
             cancellationToken.ThrowIfCancellationRequested();
             if (process.ExitCode != 0 || !File.Exists(temporary) || new FileInfo(temporary).Length <= 44)
-                throw new IOException($"Piper did not produce a playable WAV file (exit code {process.ExitCode}). Check the runtime and voice model.");
+                throw new IOException($"Piper did not produce a playable WAV file (exit code {process.ExitCode}). Check the runtime and voice model." +
+                    (detail is { Length: > 0 } ? $" {detail[..Math.Min(detail.Length, 300)]}" : ""));
             File.Move(temporary, target, overwrite: true);
             return target;
         }

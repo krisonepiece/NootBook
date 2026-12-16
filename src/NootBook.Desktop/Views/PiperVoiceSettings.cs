@@ -24,6 +24,12 @@ internal static class PiperVoiceSettings
         }
     }
 
+    // Japanese and Thai voices need extra Python packages that the app does not install, so they are not offered;
+    // one that was already downloaded stays listed so it can be replaced.
+    private static readonly string[] UnsupportedLanguages = ["ja", "th"];
+
+    private static bool IsChinese(string? language) => language?.Split('-')[0].Equals("zh", StringComparison.OrdinalIgnoreCase) == true;
+
     // Each voice: name on the first line, state, language and size in 12px underneath; the voice in use is tagged.
     // Avalonia can build the template with null data (for example while the list is being refilled).
     private static Avalonia.Controls.Templates.FuncDataTemplate<VoiceRow> VoiceTemplate() => new((row, _) =>
@@ -83,6 +89,7 @@ internal static class PiperVoiceSettings
         Task operation = Task.CompletedTask;
         bool busy = false;
         bool updatingLanguages = false;
+        var failure = "UiVoiceDownloadFailed";
 
         void UpdateActions()
         {
@@ -114,6 +121,7 @@ internal static class PiperVoiceSettings
             var rows = available.Keys.Union(localIds, StringComparer.OrdinalIgnoreCase)
                 .Select(id => new VoiceRow(id, available.GetValueOrDefault(id), localIds.Contains(id), Active: false))
                 .Select(row => row with { Active = IsActive(row) })
+                .Where(row => row.Downloaded || !UnsupportedLanguages.Contains(row.Language?.Split('-')[0], StringComparer.OrdinalIgnoreCase))
                 .ToArray();
             var language = languages.SelectedItem as string;
             updatingLanguages = true;
@@ -132,16 +140,49 @@ internal static class PiperVoiceSettings
             UpdateActions();
         }
 
-        async Task RunAsync(Func<Task> action)
+        // failureKey names the step for error messages; a step may narrow it while it runs.
+        async Task RunAsync(Func<Task> action, string failureKey = "UiVoiceDownloadFailed")
         {
             if (busy)
                 return;
             busy = true;
+            failure = failureKey;
             UpdateActions();
             try { await action(); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (Exception exception) { status.Text = string.Format(UiStrings.Get("UiVoiceDownloadFailed"), UiStrings.ErrorDetail(exception)); }
-            finally { busy = false; progress.IsVisible = false; UpdateActions(); }
+            catch (Exception exception) { status.Text = string.Format(UiStrings.Get(failure), UiStrings.ErrorDetail(exception)); }
+            finally { busy = false; progress.IsVisible = false; progress.IsIndeterminate = false; UpdateActions(); }
+        }
+
+        // Chinese voices need a one-time download on the app-managed runtime; ask first because it is larger than a voice.
+        async Task<bool> EnsureChineseAsync(VoiceRow row)
+        {
+            if (!IsChinese(row.Language) || !await settings.NeedsChineseSupportAsync(lifetime.Token))
+                return true;
+            var size = $"{PiperRuntimeInstaller.ChineseDownloadBytes / 1048576d:F0}";
+            if (!await DialogShell.ConfirmAsync(dialog, UiStrings.Get("UiChineseSupportTitle"),
+                    string.Format(UiStrings.Get("UiChineseSupportMessage"), size), UiStrings.Get("UiChineseSupportConfirm")))
+            {
+                status.Text = UiStrings.Get("UiChineseSupportDeclined");
+                return false;
+            }
+
+            var previous = failure;
+            failure = "UiChineseSupportFailed";
+            status.Text = UiStrings.Get("UiChineseSupportInstalling");
+            progress.Value = 0;
+            progress.IsIndeterminate = true;
+            progress.IsVisible = true;
+            await LocalSpeechSettings.InstallChineseSupportAsync(new Progress<RuntimeInstallProgress>(step =>
+            {
+                progress.IsIndeterminate = step.Fraction is null;
+                if (step.Fraction is { } fraction)
+                    progress.Value = fraction * 100;
+            }), lifetime.Token);
+            progress.IsIndeterminate = false;
+            progress.IsVisible = false;
+            failure = previous;
+            return true;
         }
 
         async Task RefreshLocalAsync(string? selectedId = null)
@@ -186,6 +227,8 @@ internal static class PiperVoiceSettings
             if (voices.SelectedItem is not VoiceRow { Language: { } language } row)
                 return;
 
+            if (!await EnsureChineseAsync(row))
+                return;
             var model = PiperVoiceCatalog.ModelFile(row.Id);
             if (!row.Downloaded && row.CatalogVoice is { } voice)
             {
@@ -203,7 +246,7 @@ internal static class PiperVoiceSettings
         });
         preview.Click += (_, _) => operation = RunAsync(async () =>
         {
-            if (voices.SelectedItem is not VoiceRow { Downloaded: true } row)
+            if (voices.SelectedItem is not VoiceRow { Downloaded: true } row || !await EnsureChineseAsync(row))
                 return;
             status.Text = UiStrings.Get("UiVoiceSynthesizing");
             var language = row.Language ?? "en";
@@ -214,7 +257,7 @@ internal static class PiperVoiceSettings
             lifetime.Token.ThrowIfCancellationRequested();
             player.Play(path);
             status.Text = string.Format(UiStrings.Get("UiVoicePlaying"), row.Id);
-        });
+        }, "UiVoicePreviewFailed");
         dialog.Opened += (_, _) => operation = LoadAsync();
         dialog.Closing += (_, _) => lifetime.Cancel();
         ShowVoices();
