@@ -54,6 +54,8 @@ internal static class DialogShell
             MaxHeight = 760,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
+            CanMinimize = false,
+            CanMaximize = false,
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new DockPanel { Children = { footer, heading, scroller } },

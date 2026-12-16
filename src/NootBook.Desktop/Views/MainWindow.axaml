@@ -63,23 +63,6 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <!-- ===== worker-shelf: shelf styles ===== -->
-        <!-- Primary 建立筆記本 split button. The App-level SplitButton.accent resources lose to the App's own
-             SplitButton* resources, so the accent look is set here on the control and its two template buttons. -->
-        <Style Selector="SplitButton.accent">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-        </Style>
-        <Style Selector="SplitButton.accent /template/ Button /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-        </Style>
-        <Style Selector="SplitButton.accent /template/ Button:pointerover /template/ ContentPresenter, SplitButton.accent /template/ Button:pressed /template/ ContentPresenter, SplitButton.accent:flyout-open /template/ Button#PART_SecondaryButton /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-        </Style>
         <Style Selector="Border.continueRow">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />

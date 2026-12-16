@@ -44,9 +44,6 @@
                 <StaticResource x:Key="OutlineBrush" ResourceKey="LineBrush" />
                 <StaticResource x:Key="LibraryFolderBrush" ResourceKey="AccentTextBrush" />
                 <StaticResource x:Key="SegmentSelectedBrush" ResourceKey="SurfaceBrush" />
-                <!-- Still referenced by the shelf and video window; the shelf redesign drops them. -->
-                <SolidColorBrush x:Key="LibraryNotebookBrush">#55555E</SolidColorBrush>
-                <SolidColorBrush x:Key="ShelfIconSurfaceBrush">#E6E6E9</SolidColorBrush>
                 <!-- Fluent control resources mapped to design tokens. -->
                 <StaticResource x:Key="ButtonBackground" ResourceKey="SurfaceBrush" />
                 <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="FeatureBrush" />
@@ -184,8 +181,6 @@
                 <StaticResource x:Key="OutlineBrush" ResourceKey="LineBrush" />
                 <StaticResource x:Key="LibraryFolderBrush" ResourceKey="AccentTextBrush" />
                 <StaticResource x:Key="SegmentSelectedBrush" ResourceKey="Surface3Brush" />
-                <SolidColorBrush x:Key="LibraryNotebookBrush">#A9A9B2</SolidColorBrush>
-                <SolidColorBrush x:Key="ShelfIconSurfaceBrush">#2F2F35</SolidColorBrush>
                 <!-- Fluent control resources mapped to design tokens. -->
                 <StaticResource x:Key="ButtonBackground" ResourceKey="SurfaceBrush" />
                 <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="FeatureBrush" />
@@ -489,19 +484,22 @@
             <Setter Property="Padding" Value="16,4" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
-        <!-- Primary split button ("建立筆記本" + dropdown). -->
+        <!-- Primary split button ("建立筆記本" + dropdown). Set on the control and its template buttons: Style.Resources
+             here would lose to the App-level SplitButton* resources. -->
         <Style Selector="SplitButton.accent">
-            <Style.Resources>
-                <StaticResource x:Key="SplitButtonBackground" ResourceKey="AccentBrush" />
-                <StaticResource x:Key="SplitButtonBackgroundPointerOver" ResourceKey="AccentHoverBrush" />
-                <StaticResource x:Key="SplitButtonBackgroundPressed" ResourceKey="AccentHoverBrush" />
-                <StaticResource x:Key="SplitButtonBorderBrush" ResourceKey="AccentBrush" />
-                <StaticResource x:Key="SplitButtonBorderBrushPointerOver" ResourceKey="AccentHoverBrush" />
-                <StaticResource x:Key="SplitButtonBorderBrushPressed" ResourceKey="AccentHoverBrush" />
-                <StaticResource x:Key="SplitButtonForeground" ResourceKey="OnAccentBrush" />
-                <StaticResource x:Key="SplitButtonForegroundPointerOver" ResourceKey="OnAccentBrush" />
-                <StaticResource x:Key="SplitButtonForegroundPressed" ResourceKey="OnAccentBrush" />
-            </Style.Resources>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        </Style>
+        <Style Selector="SplitButton.accent /template/ Button /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        </Style>
+        <Style Selector="SplitButton.accent /template/ Button:pointerover /template/ ContentPresenter, SplitButton.accent /template/ Button:pressed /template/ ContentPresenter, SplitButton.accent:flyout-open /template/ Button#PART_SecondaryButton /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         </Style>
         <Style Selector="Button.shelfPoster">
             <Setter Property="CornerRadius" Value="8" />

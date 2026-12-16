@@ -44,6 +44,7 @@ internal sealed class SeriesBatchImportWindow : Window
         Height = 720;
         MinWidth = 620;
         MinHeight = 460;
+        CanMinimize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Bind(BackgroundProperty, this.GetResourceObservable("SurfaceBrush"));
