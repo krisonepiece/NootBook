@@ -57,3 +57,9 @@ appsettings.*.local.json
 *~
 artifacts/
 publish/
+
+# Local agent and tool state.
+.omc/
+.omx/
+.claude/
+.artifacts-validation/

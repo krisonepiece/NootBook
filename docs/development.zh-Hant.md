@@ -33,7 +33,7 @@ dotnet test NootBook.slnx -c Release --filter "Category!=Media"
 在專案根目錄執行：
 
 ```powershell
-pwsh -File .\scripts\Build-WindowsInstaller.ps1 -Version 1.0.0
+pwsh -File .\scripts\Build-WindowsInstaller.ps1 -Version 1.0.2
 ```
 
 腳本會依 [.config/dotnet-tools.json](../.config/dotnet-tools.json) 還原 `vpk`，發佈包含更新功能的 Windows x64 程式，再透過 Velopack 打包。安裝包內含所需的 .NET 執行環境；打包後會清除暫存的 publish 資料夾。
@@ -41,7 +41,7 @@ pwsh -File .\scripts\Build-WindowsInstaller.ps1 -Version 1.0.0
 產物位置：
 
 ```text
-artifacts/velopack/1.0.0/
+artifacts/velopack/1.0.2/
 ```
 
 | 檔案 | 用途 | 是否上傳 GitHub Release |
@@ -49,19 +49,19 @@ artifacts/velopack/1.0.0/
 | `*-Setup.exe` | 提供使用者下載安裝 | 是 |
 | `releases.win.json` | 程式檢查更新的索引 | 是 |
 | `*-full.nupkg` | 完整的程式更新套件 | 是 |
-| `*-Portable.zip`（若有產生） | 可攜式版本 | 選用 |
-| `assets.win.json`（若有產生） | Velopack 部署工具的產物清單 | 保留供部署工具使用 |
+| `*-Portable.zip` | 免安裝的可攜式版本 | 是 |
+| `assets.win.json` | Velopack 的 Release 附件清單 | 是 |
 
 目前腳本不產生差異更新套件。產物資料夾已被 Git 忽略；安裝與更新檔請放在 Release 附件。
 
 ## 在 GitHub 發佈
 
 1. 提交本次要發佈的原始碼，包含 `.config/dotnet-tools.json`。
-2. 到 [krisonepiece/NootBook 的 Releases](https://github.com/krisonepiece/NootBook/releases) 建立版本，Tag 使用 `v1.0.0`，指向對應的 commit。
-3. 上傳同一次打包產生的安裝檔、`releases.win.json` 與完整 `.nupkg`，保留產生時的檔名。
+2. 到 [krisonepiece/NootBook 的 Releases](https://github.com/krisonepiece/NootBook/releases) 建立版本，Tag 使用 `v1.0.2`，指向對應的 commit。
+3. 上傳同一次打包產生的五個檔案：`*-Setup.exe`、`*-Portable.zip`、`*-full.nupkg`、`releases.win.json` 與 `assets.win.json`，保留產生時的檔名。
 4. 填寫版本說明（這版對學習者有哪些改變），發佈為正式版本。目前程式的 `GithubSource` 設為 `prerelease: false`，且不使用 GitHub Token，因此更新來源必須公開。
 
-下次更新時，將版本提高為例如 `1.0.1`，重新打包，再將該次產物一起發佈。已安裝的程式可在「設定 → 更新與關於」檢查更新。
+下次更新時，版本要高於最新的 Release（例如 `1.0.2` 之後用 `1.0.3`），重新打包，再將該次產物一起發佈。已安裝的程式會在啟動時檢查更新，也可在「設定 → 更新與關於」手動檢查。
 
 打包規格可參閱 [Velopack 產物文件](https://docs.velopack.io/packaging/overview)。
 

@@ -33,7 +33,7 @@ This does not verify media functionality. `NootBook.OfflineRunner` remains an op
 From the repository root, run:
 
 ```powershell
-pwsh -File .\scripts\Build-WindowsInstaller.ps1 -Version 1.0.0
+pwsh -File .\scripts\Build-WindowsInstaller.ps1 -Version 1.0.2
 ```
 
 The script restores `vpk` from [.config/dotnet-tools.json](../.config/dotnet-tools.json), publishes a self-contained Windows x64 app with update support, and packages it with Velopack. The required .NET runtime is included. The temporary publish directory is cleaned after the build.
@@ -41,7 +41,7 @@ The script restores `vpk` from [.config/dotnet-tools.json](../.config/dotnet-too
 Output directory:
 
 ```text
-artifacts/velopack/1.0.0/
+artifacts/velopack/1.0.2/
 ```
 
 | File | Purpose | Upload to GitHub Release |
@@ -49,19 +49,19 @@ artifacts/velopack/1.0.0/
 | `*-Setup.exe` | Installer for users | Yes |
 | `releases.win.json` | Update feed index | Yes |
 | `*-full.nupkg` | Full application update package | Yes |
-| `*-Portable.zip`, if generated | Optional portable distribution | Optional |
-| `assets.win.json`, if generated | Velopack deployment metadata | Keep for deployment tooling |
+| `*-Portable.zip` | Portable version that runs without installing | Yes |
+| `assets.win.json` | Velopack list of the release assets | Yes |
 
 The script disables delta packages. The output directory is ignored by Git; publish the installer and update files as release attachments.
 
 ## Publish on GitHub
 
 1. Commit the intended source changes, including `.config/dotnet-tools.json`.
-2. Create a release in [krisonepiece/NootBook](https://github.com/krisonepiece/NootBook/releases) with tag `v1.0.0` targeting that commit.
-3. Attach the generated installer, `releases.win.json`, and full `.nupkg` from the same build. Keep their generated names.
+2. Create a release in [krisonepiece/NootBook](https://github.com/krisonepiece/NootBook/releases) with tag `v1.0.2` targeting that commit.
+3. Attach all five files from the same build: `*-Setup.exe`, `*-Portable.zip`, `*-full.nupkg`, `releases.win.json` and `assets.win.json`. Keep their generated names.
 4. Write the release notes (what changed for learners) and publish as a stable release. The current app uses `GithubSource` with `prerelease: false` and no GitHub token, so its update source must be public.
 
-For the next release, use a higher version such as `1.0.1`, build again, and publish its matching files together. The installed app checks for updates under **Settings → Updates and about**.
+For the next release, use a version higher than the latest release (for example `1.0.3` after `1.0.2`), build again, and publish its matching files together. The installed app checks for updates when it starts and under **Settings → Updates and about**.
 
 Packaging reference: [Velopack output files](https://docs.velopack.io/packaging/overview).
 
