@@ -271,6 +271,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
 
     internal void Leave()
     {
+        _ = FlushPinNoteAsync();
         active = false;
         ReadAloudCancelCommand.Execute(null);
         services.AudioPlayer.Stop();
@@ -287,8 +288,9 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
             var pinnedCards = (await cards.ListAsync(library.Where(item => pinnedNotebooks.Contains(item.NotebookId))))
                 .Where(card => pinnedIds.Contains((card.NotebookId, card.ItemId)))
                 .DistinctBy(card => (card.NotebookId, card.ItemId)).ToArray();
-            return (Cards: pinnedCards, History: IsReview ? await services.Learning.LoadReviewsAsync() : []);
+            return (Pins: pins, Cards: pinnedCards, History: IsReview ? await services.Learning.LoadReviewsAsync() : []);
         });
+        RememberReviewSchedule(result.Pins);
         MyPins = StudyResult.WithLinkedMedia(result.Cards);
         SelectedPin = MyPins.FirstOrDefault(item => item.Entry.NotebookId == selected?.NotebookId &&
             item.Entry.ItemId == selected?.ItemId) ?? MyPins.FirstOrDefault();
@@ -303,7 +305,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         var zone = TimeZoneInfo.Local;
         var day = ReviewScheduler.LocalDay(now, zone);
         var progress = ReviewScheduler.GetProgress(history, zone);
-        var due = MyPins.Select(item => item.Entry)
+        var due = MyPins.Select(item => item.Entry).Where(IsReviewScheduled)
             .Select(card => (Card: card, Progress: progress.GetValueOrDefault((card.NotebookId, card.ItemId))))
             .Where(item => item.Progress is null || item.Progress.DueOn <= day)
             .Select(item => (item.Card, Previous: item.Progress?.LastReview))
@@ -385,9 +387,6 @@ public sealed record StudyResult(StudyCardEntry Entry)
     /// <summary>Whether the practice entry has a recorded subtitle position.</summary>
     public bool HasVideoSource => OperatingSystem.IsWindows() && Entry.StartMs.HasValue;
 
-    /// <summary>Whether optional advanced card information is available.</summary>
-    public bool HasDetails => Entry.Card is { } card && (card.Vocabulary is not null ||
-        new[] { card.DictionaryForm, card.Usage, card.Pattern }.Any(value => !string.IsNullOrWhiteSpace(value)));
     /// <summary>Source and category for scanning the personal collection, without playback timing.</summary>
     public string CollectionSourceLabel => string.Join(" · ", new[]
         { Entry.Source, Entry.Title == Entry.Source ? "" : Entry.Title, Entry.Category }.Where(value => value.Length > 0));

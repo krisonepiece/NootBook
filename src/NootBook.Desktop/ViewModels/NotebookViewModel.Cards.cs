@@ -60,14 +60,20 @@ public partial class NotebookViewModel
     /// <summary>Whether the filters exclude all saved cards.</summary>
     public bool HasNoMatchingSavedCards => HasSavedCards && VisibleSavedCards.Count == 0;
 
+    /// <summary>Text search over the original, meaning and dictionary form of saved cards.</summary>
+    [ObservableProperty]
+    public partial string SavedCardSearch { get; set; } = "";
+
     partial void OnSavedCardLevelIndexChanged(int value) => ApplySavedCardFilters(SelectedSavedCard?.Id);
     partial void OnSavedCardKindIndexChanged(int value) => ApplySavedCardFilters(SelectedSavedCard?.Id);
+    partial void OnSavedCardSearchChanged(string value) => ApplySavedCardFilters(SelectedSavedCard?.Id);
 
     [RelayCommand]
     private void ResetSavedCardFilters()
     {
         SavedCardLevelIndex = 0;
         SavedCardKindIndex = 0;
+        SavedCardSearch = "";
     }
 
     internal static string? SavedCardLevel(string? level) => LearningCard.CefrLevels
@@ -77,8 +83,11 @@ public partial class NotebookViewModel
     {
         var kind = SavedCardKindIndex switch { 1 => "word", 2 => "phrase", 3 => "sentence", _ => null };
         var level = SavedCardLevelIndex;
+        var search = SavedCardSearch.Trim();
         VisibleSavedCards = SavedCards.Where(card =>
             (kind is null || card.Kind == kind) &&
+            (search.Length == 0 || new[] { card.Text, card.Meaning, card.DictionaryForm }.Any(value =>
+                value?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true)) &&
             (level <= 0 || (level <= LearningCard.CefrLevels.Count
                 ? SavedCardLevel(card.Level) == LearningCard.CefrLevels[level - 1]
                 : SavedCardLevel(card.Level) is null))).ToArray();
@@ -141,6 +150,13 @@ public partial class NotebookViewModel
 
     internal bool HasCurrentSource(PinCard card) => ResolveCardSource(card) is not null;
 
+    /// <summary>Merged text, translation and time span of the up to three subtitle lines a card links to.</summary>
+    internal CardSourceSpan? SourceSpan(PinCard card) => ResolveCardSource(card) is { Length: > 0 } source
+        ? new(string.Join(" ", source.Select(dialogue => dialogue.OriginalText)),
+            string.Join(" ", source.Select(dialogue => dialogue.Translation).Where(text => !string.IsNullOrWhiteSpace(text))),
+            source[0].Start, source[^1].End)
+        : null;
+
     private Dialogue[]? ResolveCardSource(PinCard card) => ResolveCardSource(Snapshot, card);
 
     private static Dialogue[]? ResolveCardSource(Notebook notebook, PinCard card)
@@ -159,16 +175,17 @@ public partial class NotebookViewModel
             NavigateToExpressionSource(card.SourceIds[0]);
     }
 
-    internal void PlaySavedSource(PinCard card)
-    {
-        if (card.Audio is { } audio)
-            PlayAudio(audio);
-        else if (ResolveCardSource(card) is { Length: 1 } source)
-            PlayAudio(source[0].Audio);
-    }
+    internal void PlaySavedSource(PinCard card) => PlayAudio(SavedSourceAudio(card));
 
-    internal bool HasSavedAudio(PinCard card) => card.Audio is not null ||
-        ResolveCardSource(card) is { Length: 1 } source && source[0].Audio is not null;
+    internal bool HasSavedAudio(PinCard card) => SavedSourceAudio(card) is not null;
+
+    // The whole span: the card's own clip, the single line's clip, or the analysis clip that covers all linked lines.
+    private AudioClip? SavedSourceAudio(PinCard card) => card.Audio ?? (ResolveCardSource(card) switch
+    {
+        [var single] => single.Audio,
+        [var first, ..] source => first.Analysis?.Cards?.FirstOrDefault(item => item.FollowingCues == source.Length - 1)?.Audio,
+        _ => null,
+    });
 
     internal Task<LearningNote?> LoadCardNoteAsync(PinCard card) => learning is null
         ? Task.FromResult<LearningNote?>(null)
@@ -226,13 +243,51 @@ public partial class NotebookViewModel
         return saved;
     }
 
-    internal Task<bool> DeletePinCardAsync(PinCard card) => CommitEditAsync(current => current with
+    /// <summary>Deletes a card and offers 復原, which puts it back with its source links. Pins and notes stay in the learning store.</summary>
+    internal async Task<bool> DeletePinCardAsync(PinCard card)
     {
-        PinCards = current.PinCards.Where(item => item.Id != card.Id).ToArray(),
-        Sources = current.Sources.Select(source => source with { CardIds = source.CardIds?.Where(id => id != card.Id).ToArray() })
-            .Where(source => source.DialogueOrigins.Count > 0 || source.CardIds is { Count: > 0 }).ToArray(),
-        Expressions = current.Expressions.Where(entry => entry.Id != card.Id).ToArray(),
-    }, UiStrings.Get("UiCardDeleted"), UiStrings.Get("UiEditDeleteCardFailed"));
+        var before = Snapshot;
+        var index = before.PinCards.ToList().FindIndex(item => item.Id == card.Id);
+        var sources = before.Sources.Where(source => source.CardIds?.Contains(card.Id) == true).ToArray();
+        var expressions = before.Expressions.Where(entry => entry.Id == card.Id).ToArray();
+        var neighbour = VisibleSavedCards.SkipWhile(item => item.Id != card.Id).Skip(1).FirstOrDefault() ??
+            VisibleSavedCards.TakeWhile(item => item.Id != card.Id).LastOrDefault();
+        var deleted = await CommitEditAsync(current => current with
+        {
+            PinCards = current.PinCards.Where(item => item.Id != card.Id).ToArray(),
+            Sources = current.Sources.Select(source => source with { CardIds = source.CardIds?.Where(id => id != card.Id).ToArray() })
+                .Where(source => source.DialogueOrigins.Count > 0 || source.CardIds is { Count: > 0 }).ToArray(),
+            Expressions = current.Expressions.Where(entry => entry.Id != card.Id).ToArray(),
+        }, UiStrings.Get("UiCardDeleted"), UiStrings.Get("UiEditDeleteCardFailed"));
+        if (!deleted)
+            return false;
+        if (neighbour is not null && VisibleSavedCards.FirstOrDefault(item => item.Id == neighbour.Id) is { } next)
+            SelectedSavedCard = next;
+        ToastService.ShowUndo(UiStrings.Get("UiCardDeleted"), () => RestorePinCardAsync(card, index, sources, expressions));
+        return true;
+    }
+
+    private async Task RestorePinCardAsync(PinCard card, int index, IReadOnlyList<NotebookSource> sources,
+        IReadOnlyList<NootBook.Domain.Expressions.NotebookExpression> expressions)
+    {
+        if (await CommitEditAsync(current =>
+        {
+            if (current.PinCards.Any(item => item.Id == card.Id))
+                return current;
+            var cards = current.PinCards.ToList();
+            cards.Insert(Math.Clamp(index, 0, cards.Count), card);
+            var restored = current.Sources.Select(source => sources.Any(item => item.Id == source.Id) && source.CardIds?.Contains(card.Id) != true
+                ? source with { CardIds = [.. source.CardIds ?? [], card.Id] } : source).ToList();
+            restored.AddRange(sources.Where(source => restored.All(item => item.Id != source.Id)));
+            return current with
+            {
+                PinCards = cards,
+                Sources = restored,
+                Expressions = [.. current.Expressions, .. expressions.Where(entry => current.Expressions.All(item => item.Id != entry.Id))],
+            };
+        }, UiStrings.Get("UiUndoCompleted"), UiStrings.Get("UiEditDeleteCardFailed")))
+            SelectSavedCard(card.Id);
+    }
 
     internal async Task AdoptSuggestionsAsync(IReadOnlyList<LearningCardItemViewModel> suggestions)
     {
@@ -275,6 +330,8 @@ public partial class NotebookViewModel
 
     private void SelectSavedCard(Guid id)
     {
+        if (!SavedCards.Any(item => item.Id == id))
+            return;
         if (!VisibleSavedCards.Any(item => item.Id == id))
             ResetSavedCardFilters();
         SelectedSavedCard = VisibleSavedCards.First(item => item.Id == id);
@@ -293,3 +350,6 @@ public partial class NotebookViewModel
         CommitEditAsync(current => current.DismissExpression(new(suggestion.SourceId, suggestion.Card.Quote)),
             UiStrings.Get("UiSuggestionIgnored"), UiStrings.Get("UiSuggestionIgnoreFailed"));
 }
+
+/// <summary>Merged source lines of a card and their time span.</summary>
+internal sealed record CardSourceSpan(string Text, string Translation, TimeSpan Start, TimeSpan End);

@@ -10,127 +10,154 @@
             <TextBlock Classes="pageDescription" Text="{DynamicResource UiReviewPageHelp}" IsVisible="{Binding IsReview}" />
         </StackPanel>
         <Grid>
-            <Grid IsVisible="{Binding IsPins}">
-                <StackPanel IsVisible="{Binding !HasPins}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Spacing="12">
-                    <PathIcon Data="{StaticResource IconStarOutline}" Width="36" Height="36" />
-                    <TextBlock Text="{DynamicResource UiMyPinsEmpty}" TextWrapping="Wrap" TextAlignment="Center" />
+            <Panel IsVisible="{Binding IsPins}">
+                <StackPanel Classes="emptyState" IsVisible="{Binding !HasPins}">
+                    <PathIcon Data="{StaticResource IconStarOutline}" />
+                    <TextBlock Text="{DynamicResource UiMyPinsEmpty}" />
                 </StackPanel>
-                <Grid ColumnDefinitions="2*,3*" ColumnSpacing="16" IsVisible="{Binding HasPins}">
-                    <ListBox ItemsSource="{Binding MyPins}" SelectedItem="{Binding SelectedPin}"
-                             AutomationProperties.Name="{DynamicResource UiMyPins}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="vm:StudyResult">
-                                <StackPanel Spacing="4" Margin="2,4">
-                                    <TextBlock Text="{Binding Entry.Text}" TextWrapping="Wrap" FontWeight="SemiBold" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding CollectionSourceLabel}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <!-- worker-cards: same list + detail as the notebook's 學習卡 tab (design §5.2, §8); single column at ≤900px. -->
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" IsVisible="{Binding HasPins}">
+                <views:ListDetailPanel>
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="{Binding $parent[views:ListDetailPanel].IsSingleColumn, Converter={x:Static views:ListDetailPanel.ListDivider}, FallbackValue=0}">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,12,16,12">
+                                <TextBox Text="{Binding PinSearch, Mode=TwoWay}" Height="30" MinHeight="30"
+                                         PlaceholderText="{DynamicResource UiSearchPins}" AutomationProperties.Name="{DynamicResource UiSearchPins}">
+                                    <TextBox.InnerLeftContent>
+                                        <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="10,0,0,0"
+                                                  Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    </TextBox.InnerLeftContent>
+                                </TextBox>
+                                <TextBlock Grid.Column="1" Classes="caption tabular" Text="{Binding PinCountLabel}" VerticalAlignment="Center" />
+                            </Grid>
+                            <Panel>
+                                <ListBox ItemsSource="{Binding VisiblePins}" SelectedItem="{Binding SelectedPinRow, Mode=TwoWay}" Margin="0,0,8,0"
+                                         AutomationProperties.Name="{DynamicResource UiMyPins}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="vm:PinRow">
+                                            <StackPanel Spacing="3" Margin="4,6">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Text="{Binding Kind}" />
+                                                    <Border Classes="tag outline" VerticalAlignment="Center"><TextBlock Text="{Binding Level}" /></Border>
+                                                    <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                                               Text="{Binding PartOfSpeech}" IsVisible="{Binding PartOfSpeech, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    <TextBlock FontSize="12" Foreground="{DynamicResource TertiaryTextBrush}" VerticalAlignment="Center"
+                                                               IsVisible="{Binding !IsReviewScheduled}">
+                                                        <Run Text="· " /><Run Text="{DynamicResource UiNotInReview}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Result.Entry.Text}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Result.Entry.Explanation}" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                           IsVisible="{Binding Result.Entry.Explanation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <StackPanel Classes="emptyState" VerticalAlignment="Top" IsVisible="{Binding HasNoMatchingPins}">
+                                    <PathIcon Data="{StaticResource IconSearch}" />
+                                    <TextBlock Classes="emptyTitle" Text="{DynamicResource UiNoMatchingPins}" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
-                                  IsVisible="{Binding SelectedPin, Converter={x:Static ObjectConverters.IsNotNull}}">
-                        <StackPanel Spacing="12" Margin="4,4,24,4">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding SelectedPin.Kind}" Classes="sectionLabel" />
-                                    <TextBlock Text="{Binding SelectedPin.Entry.Card.Level}" Classes="sectionLabel" />
-                                </StackPanel>
+                            </Panel>
+                        </DockPanel>
+                    </Border>
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="720" HorizontalAlignment="Left" IsVisible="{Binding SelectedPinRow, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    Margin="{Binding $parent[views:ListDetailPanel].IsSingleColumn, Converter={x:Static views:ListDetailPanel.DetailMargin}, FallbackValue='32,20,32,48'}"
+                                    AutomationProperties.Name="{DynamicResource UiCardDetail}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                                <Button Classes="toolIcon small" Click="OnBackToList" Margin="-6,0,0,0"
+                                        IsVisible="{Binding $parent[views:ListDetailPanel].IsSingleColumn, FallbackValue=False}"
+                                        ToolTip.Tip="{DynamicResource UiBackToList}" AutomationProperties.Name="{DynamicResource UiBackToList}">
+                                    <PathIcon Data="{StaticResource IconBack}" />
+                                </Button>
+                                <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                                    <Border Classes="tag"><TextBlock Text="{Binding SelectedPinRow.Kind, FallbackValue=''}" /></Border>
+                                    <Border Classes="tag outline"><TextBlock Text="{Binding SelectedPinRow.Level, FallbackValue=''}" /></Border>
+                                    <TextBlock Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap"
+                                               Text="{Binding SelectedPinRow.Result.CollectionSourceLabel, FallbackValue=''}" />
+                                </WrapPanel>
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <WrapPanel ItemSpacing="10" LineSpacing="4">
-                                <SelectableTextBlock Text="{Binding SelectedPin.Entry.Text, FallbackValue=''}" TextWrapping="Wrap"
-                                                     FontWeight="SemiBold" FontSize="28" />
-                                <Border Classes="partOfSpeech" VerticalAlignment="Center"
-                                        IsVisible="{Binding SelectedPin.Entry.Card.Vocabulary.PartOfSpeech, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                    <TextBlock Text="{Binding SelectedPin.Entry.Card.Vocabulary.PartOfSpeech}" TextWrapping="Wrap" MaxWidth="180" />
-                                </Border>
-                            </WrapPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
-                                    <Button Classes="toolIcon" Command="{Binding UnpinCommand}" IsEnabled="{Binding !IsBusy}"
-                                            ToolTip.Tip="{DynamicResource UiUnpin}" AutomationProperties.Name="{DynamicResource UiUnpin}">
-                                        <PathIcon Data="{StaticResource IconStarFilled}" Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
-                                    </Button>
-                                    <views:SpeechPlaybackControl Model="{Binding}" Text="{Binding SelectedPin.Entry.Text}"
+                                <WrapPanel ItemSpacing="10" LineSpacing="4" VerticalAlignment="Top">
+                                    <SelectableTextBlock Text="{Binding SelectedPinRow.Result.Entry.Text, FallbackValue=''}" FontFamily="{DynamicResource DisplayFontFamily}"
+                                                         FontSize="32" FontWeight="SemiBold" LineHeight="44" TextWrapping="Wrap" />
+                                    <Border Classes="partOfSpeech" Margin="0,6,0,0" VerticalAlignment="Top" Focusable="True"
+                                            ToolTip.Tip="{DynamicResource UiPartOfSpeech}" AutomationProperties.HelpText="{DynamicResource UiPartOfSpeech}"
+                                            IsVisible="{Binding SelectedPinRow.PartOfSpeech, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                                        <TextBlock Text="{Binding SelectedPinRow.Result.Entry.Card.Vocabulary.PartOfSpeech, Converter={x:Static views:CardDocument.PartOfSpeechText}, FallbackValue=''}"
+                                                   TextWrapping="Wrap" MaxWidth="180" />
+                                    </Border>
+                                </WrapPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,2,0,0">
+                                    <views:SpeechPlaybackControl Model="{Binding}" Text="{Binding SelectedPinRow.Result.Entry.Text, FallbackValue=''}"
                                                                  Label="{DynamicResource UiSpeakText}" />
+                                    <Button Classes="actionIcon" Command="{Binding UnpinCommand}" IsEnabled="{Binding !IsBusy}"
+                                            ToolTip.Tip="{DynamicResource UiUnpin}" AutomationProperties.Name="{DynamicResource UiUnpin}">
+                                        <PathIcon Data="{StaticResource IconStarFilled}" Foreground="{DynamicResource HitBrush}" />
+                                    </Button>
                                 </StackPanel>
                             </Grid>
-                            <Border Classes="studySection" IsVisible="{Binding SelectedPin.Entry.Explanation, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource UiMeaning}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding SelectedPin.Entry.Explanation}" TextWrapping="Wrap" FontSize="14" />
-                                </StackPanel>
-                            </Border>
-                            <Border Classes="studySection" IsVisible="{Binding SelectedPin.Entry.Example, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource UiExample}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding SelectedPin.Entry.Example}" TextWrapping="Wrap" FontSize="16" />
-                                </StackPanel>
-                                    <views:SpeechPlaybackControl Grid.Column="1" Model="{Binding}" Text="{Binding SelectedPin.Entry.Example}"
-                                                                 Label="{DynamicResource UiSpeakExample}" VerticalAlignment="Top" />
-                                </Grid>
-                            </Border>
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0"
+                                       IsVisible="{Binding SelectedPinRow.DictionaryForm, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                                <Run Text="{DynamicResource UiHeadword}" FontSize="13" Foreground="{DynamicResource TertiaryTextBrush}" />
+                                <Run Text=" " />
+                                <Run Text="{Binding SelectedPinRow.DictionaryForm, FallbackValue=''}" FontSize="16" />
+                            </TextBlock>
+                            <SelectableTextBlock Text="{Binding SelectedPinRow.Result.Entry.Explanation, FallbackValue=''}" FontSize="20" LineHeight="30"
+                                                 TextWrapping="Wrap" Margin="0,8,0,24"
+                                                 IsVisible="{Binding SelectedPinRow.Result.Entry.Explanation, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+
+                            <views:CardDocument Card="{Binding SelectedPinRow.Result.Entry.Card, FallbackValue={x:Null}}" Model="{Binding}" />
+
                             <Border Classes="studySection">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                    <StackPanel Spacing="5">
-                                        <TextBlock Text="{DynamicResource UiSource}" Classes="sectionLabel" />
-                                        <TextBlock Text="{Binding SelectedPin.SourceLabel}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                        <SelectableTextBlock Text="{Binding SelectedPin.Entry.SourceText}" TextWrapping="Wrap"
-                                                             IsVisible="{Binding SelectedPin.Entry.SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                                <views:DocRow>
+                                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiSourceLines}" TextWrapping="Wrap" />
+                                    <StackPanel Spacing="2">
+                                        <SelectableTextBlock Text="{Binding SelectedPinRow.SourceText, FallbackValue=''}" FontSize="16" LineHeight="25" TextWrapping="Wrap" />
+                                        <TextBlock Classes="caption mono" TextWrapping="Wrap" Text="{Binding SelectedPinRow.SourceMeta, FallbackValue=''}"
+                                                   IsVisible="{Binding SelectedPinRow.SourceMeta, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                                        <Button Classes="actionIcon" Command="{Binding OpenPinSourceCommand}" IsEnabled="{Binding !IsBusy}"
-                                                ToolTip.Tip="{DynamicResource UiOpenPinSource}" AutomationProperties.Name="{DynamicResource UiOpenPinSource}">
-                                            <PathIcon Data="{StaticResource IconGoSource}" Width="20" Height="20" />
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+                                        <Button Classes="cardTool" Click="OnPlayPinned" Tag="{Binding SelectedPin}"
+                                                IsEnabled="{Binding !IsBusy}" IsVisible="{Binding SelectedPin.HasAudio, FallbackValue=False}"
+                                                ToolTip.Tip="{DynamicResource UiPlayOriginal}" AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
+                                            <PathIcon Data="{StaticResource IconRefresh}" />
                                         </Button>
-                                    <Button Classes="actionIcon" Click="OnPlayPinned" Tag="{Binding SelectedPin}"
-                                            IsEnabled="{Binding !IsBusy}" IsVisible="{Binding SelectedPin.HasAudio, FallbackValue=False}"
-                                            ToolTip.Tip="{DynamicResource UiPlayOriginal}" AutomationProperties.Name="{DynamicResource UiPlayOriginal}">
-                                        <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
-                                    </Button>
+                                        <Button Classes="cardTool" Command="{Binding OpenPinSourceCommand}" IsEnabled="{Binding !IsBusy}"
+                                                ToolTip.Tip="{DynamicResource UiOpenPinSource}" AutomationProperties.Name="{DynamicResource UiOpenPinSource}">
+                                            <PathIcon Data="{StaticResource IconGoSource}" />
+                                        </Button>
                                     </StackPanel>
-                                </Grid>
+                                </views:DocRow>
                             </Border>
-                            <StackPanel Spacing="12" IsVisible="{Binding SelectedPin.HasDetails, FallbackValue=False}">
-                                <StackPanel Spacing="12">
-                            <Border Classes="studySection" IsVisible="{Binding SelectedPin.Entry.Card.DictionaryForm, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource UiHeadword}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding SelectedPin.Entry.Card.DictionaryForm}" TextWrapping="Wrap" FontSize="14" />
-                                </StackPanel>
+
+                            <Border Classes="studySection">
+                                <views:DocRow>
+                                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiReviewSchedule}" TextWrapping="Wrap" />
+                                    <ToggleSwitch IsChecked="{Binding SelectedPinReviewScheduled, Mode=TwoWay}" IsEnabled="{Binding !IsBusy}"
+                                                  OnContent="{DynamicResource UiReviewScheduleHint}" OffContent="{DynamicResource UiReviewScheduleHint}"
+                                                  AutomationProperties.Name="{DynamicResource UiReviewSchedule}"
+                                                  AutomationProperties.HelpText="{DynamicResource UiReviewScheduleHint}" />
+                                </views:DocRow>
                             </Border>
-                            <views:VocabularyPreview Details="{Binding SelectedPin.Entry.Card.Vocabulary}" />
-                            <Border Classes="studySection" IsVisible="{Binding SelectedPin.Entry.Card.Usage, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource UiUsage}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding SelectedPin.Entry.Card.Usage}" TextWrapping="Wrap" FontSize="14" />
-                                </StackPanel>
-                            </Border>
-                            <Border Classes="studySection" IsVisible="{Binding SelectedPin.Entry.Card.Pattern, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource UiPattern}" Classes="sectionLabel" />
-                                    <SelectableTextBlock Text="{Binding SelectedPin.Entry.Card.Pattern}" TextWrapping="Wrap" FontSize="14" />
-                                </StackPanel>
-                            </Border>
-                                </StackPanel>
-                            </StackPanel>
-                            <Border Classes="studySection" IsEnabled="{Binding !IsBusy}">
-                                <StackPanel Spacing="8" IsEnabled="{Binding PinNoteReady}">
-                                    <TextBlock Text="{DynamicResource UiPersonalNotes}" Classes="sectionLabel" />
-                                    <TextBox Classes="personalNote" Text="{Binding PinNote, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
-                                             MaxLength="8000" AutomationProperties.Name="{DynamicResource UiPersonalNotes}" />
-                                    <Button Command="{Binding SavePinNoteCommand}" HorizontalAlignment="Left" ToolTip.Tip="{DynamicResource UiSaveNote}" AutomationProperties.Name="{DynamicResource UiSaveNote}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconSave}" Width="14" Height="14" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource UiSaveNote}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
+
+                            <Border Classes="studySection">
+                                <views:DocRow>
+                                    <TextBlock Classes="sectionLabel" Text="{DynamicResource UiPersonalNotes}" TextWrapping="Wrap" />
+                                    <StackPanel Spacing="4">
+                                        <TextBox Classes="personalNote" Text="{Binding PinNote, Mode=TwoWay}" IsEnabled="{Binding PinNoteReady}"
+                                                 PlaceholderText="{DynamicResource UiNotePlaceholder}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MaxLength="8000" AutomationProperties.Name="{DynamicResource UiPersonalNotes}" />
+                                        <TextBlock Classes="caption" Text="{Binding PinNoteStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+                                </views:DocRow>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
-                </Grid>
-            </Grid>
+                </views:ListDetailPanel>
+                </Border>
+            </Panel>
             <views:ReviewView IsVisible="{Binding IsReview}" />
             <views:PracticeView IsVisible="{Binding IsPractice}" />
         </Grid>

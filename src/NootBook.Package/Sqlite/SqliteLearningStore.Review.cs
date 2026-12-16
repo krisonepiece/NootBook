@@ -181,6 +181,22 @@ public sealed partial class SqliteLearningStore
             await command.ExecuteNonQueryAsync(token);
         }
         await RestoreVideoPracticeAsync(command, version, token);
+        // Backups made before the review switch existed have no exclusions, so every pin is scheduled again.
+        command.CommandText = "DELETE FROM review_exclusion;";
+        await command.ExecuteNonQueryAsync(token);
+        command.CommandText = "SELECT 1 FROM snapshot.sqlite_master WHERE type = 'table' AND name = 'review_exclusion'";
+        if (await command.ExecuteScalarAsync(token) is not null)
+        {
+            command.CommandText = "SELECT notebook_id, card_id FROM snapshot.review_exclusion;";
+            await using (var rows = await command.ExecuteReaderAsync(token))
+                while (await rows.ReadAsync(token))
+                    if (!Guid.TryParseExact(rows.GetString(0), "D", out _) || !Guid.TryParseExact(rows.GetString(1), "D", out _))
+                        throw new InvalidDataException("The learning backup has invalid review identifiers.");
+            command.CommandText = """
+                INSERT INTO review_exclusion (notebook_id, card_id) SELECT notebook_id, card_id FROM snapshot.review_exclusion;
+                """;
+            await command.ExecuteNonQueryAsync(token);
+        }
         await transaction.CommitAsync(token);
     }
 
