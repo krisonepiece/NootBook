@@ -51,6 +51,29 @@ public partial class NotebookGroupViewModel : ViewModelBase
         Members.Count(member => member.Progress?.IsCompleted == true), Members.Count);
     /// <summary>Subtitle for the suggested member.</summary>
     public string? ResumeLabel => SuggestedMember is { } row ? $"{row.PositionLabel} · {row.Entry.Title} · {row.ProgressLabel}" : null;
+    /// <summary>The member the banner suggests studying next.</summary>
+    public NotebookGroupMember? NextMember => SuggestedMember;
+    /// <summary>Banner text: "下一集要學：第 1 季 · 第 2 集 · Title".</summary>
+    public string? NextLabel => SuggestedMember is { } row
+        ? string.Format(UiStrings.Get(IsSeries ? "UiMediaUpNextEpisode" : "UiMediaUpNextUnit"), row.Entry.Title)
+        : null;
+    /// <summary>Position, length and status of the suggested member.</summary>
+    public string? NextDetail => SuggestedMember is { } row ? $"{row.PositionLabel} · {row.ProgressLabel}" : null;
+    /// <summary>Kind, completion and total length: "影集 · 已學完 1／3 集 · 共 2 小時 10 分".</summary>
+    public string SummaryLabel
+    {
+        get
+        {
+            var total = DurationLabel.For(Members.Sum(member => member.Entry.DurationMs ?? 0));
+            var summary = $"{NotebookKindLabel.For(Kind)} · {ProgressLabel}";
+            return total is null ? summary : $"{summary} · {string.Format(UiStrings.Get("UiMediaTotalLength"), total)}";
+        }
+    }
+    /// <summary>Share of completed members (0–1).</summary>
+    public double CompletedFraction => Members.Count == 0 ? 0
+        : (double)Members.Count(member => member.Progress?.IsCompleted == true) / Members.Count;
+    /// <summary>Whether there is more than one season or chapter to switch between.</summary>
+    public bool HasSections => Sections.Count > 2;
     /// <summary>Heading for the member list.</summary>
     public string ListTitle => UiStrings.Get(IsSeries ? "UiMediaEpisodeList" : "UiMediaCourseList");
     /// <summary>Label for adding a member.</summary>
@@ -106,9 +129,16 @@ public sealed class NotebookGroupMember(LibraryEntry entry, string positionLabel
     public string PositionLabel { get; } = positionLabel;
     /// <summary>Personal learning status.</summary>
     public string ProgressLabel { get; } = progressLabel;
-    /// <summary>Label for opening or continuing this notebook.</summary>
-    public string OpenLabel => UiStrings.Get("UiMediaOpenMember");
     internal NotebookStudyProgress? Progress { get; } = progress;
+    /// <summary>Progress bar value (0–1): completed, or how far the video was watched.</summary>
+    public double Fraction { get; init; }
+    /// <summary>Material length, when known.</summary>
+    public string? Duration { get; init; }
+    /// <summary>Episode or lesson number for the list's number column ("01"), or "–" when unnumbered.</summary>
+    public string NumberLabel => Entry.MediaDetails?.ItemNumber is { } number
+        ? number.ToString("00", System.Globalization.CultureInfo.InvariantCulture) : "–";
+    /// <summary>Status and length under the title: "學習中 · 24 分鐘".</summary>
+    public string StatusLine => Duration is null ? ProgressLabel : $"{ProgressLabel} · {Duration}";
 }
 
 /// <summary>A shelf category with cards for distinct standalone titles or groups.</summary>

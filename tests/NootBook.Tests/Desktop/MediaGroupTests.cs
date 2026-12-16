@@ -14,6 +14,13 @@ public sealed class MediaGroupTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nootbook-groups-test-");
 
+    [Theory]
+    [InlineData(0, "00:00")]
+    [InlineData(192_000, "03:12")]
+    [InlineData(3_723_000, "1:02:03")]
+    public void ShelfClockLabelsUseMinutesAndSeconds(long milliseconds, string expected) =>
+        Assert.Equal(expected, MainWindowViewModel.ClockLabel(milliseconds));
+
     [Fact]
     public async Task ShelfGroupsOrderedEpisodesByIdentity()
     {
