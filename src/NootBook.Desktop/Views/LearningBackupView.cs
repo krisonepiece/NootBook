@@ -1,6 +1,4 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
@@ -14,16 +12,10 @@ public sealed class LearningBackupView : UserControl
     /// <summary>Creates the localized backup controls.</summary>
     public LearningBackupView()
     {
-        var backup = new Button { Content = UiStrings.Get("UiStudyExportBackup") };
-        var restore = new Button { Content = UiStrings.Get("UiStudyRestoreBackup") };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
-        Content = new StackPanel { Spacing = 16, Margin = new Thickness(0, 16, 0, 12), MaxWidth = 620, Children =
-        {
-            new TextBlock { Text = UiStrings.Get("UiStudyBackupTitle"), FontSize = 20, FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = UiStrings.Get("UiBackupScope"), TextWrapping = TextWrapping.Wrap },
-            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { backup, restore } }, status,
-        } };
+        // Rows on the settings page; the section heading and scope text come from SettingsView. Results show as toasts.
+        var backup = ActionButton("IconExport", "UiStudyExportBackup");
+        var restore = ActionButton("IconImport", "UiStudyRestoreBackup");
+        Content = new StackPanel { Children = { Row("UiStudyExportBackup", null, backup), Row("UiStudyRestoreBackup", "UiStudyRestoreBackupHelp", restore) } };
         backup.Click += async (_, _) => await RunAsync(false);
         restore.Click += async (_, _) => await RunAsync(true);
 
@@ -50,14 +42,36 @@ public sealed class LearningBackupView : UserControl
                     if (file?.TryGetLocalPath() is not { } path) return;
                     await Task.Run(() => learning.BackupAsync(path));
                 }
-                status.Text = UiStrings.Get(restoring ? "UiStudyBackupRestored" : "UiStudyBackupSaved");
+                ToastService.Show(UiStrings.Get(restoring ? "UiStudyBackupRestored" : "UiStudyBackupSaved"));
             }
             catch (Exception exception)
             {
-                status.Text = UiStrings.Get("UiStudyFailed");
-                DesktopDiagnostics.Failure(status.Text, exception);
+                ToastService.Show(UiStrings.Get("UiStudyFailed"));
+                DesktopDiagnostics.Failure(UiStrings.Get("UiStudyFailed"), exception);
             }
             finally { backup.IsEnabled = restore.IsEnabled = true; }
         }
+    }
+
+    private static SettingRow Row(string titleKey, string? descriptionKey, Button action)
+    {
+        var row = new SettingRow { Action = action };
+        row.Bind(SettingRow.TitleProperty, row.GetResourceObservable(titleKey));
+        if (descriptionKey is not null)
+            row.Bind(SettingRow.DescriptionProperty, row.GetResourceObservable(descriptionKey));
+        return row;
+    }
+
+    private static Button ActionButton(string iconKey, string labelKey)
+    {
+        var label = new TextBlock();
+        label.Bind(TextBlock.TextProperty, label.GetResourceObservable(labelKey));
+        var icon = new PathIcon { Width = 16, Height = 16 };
+        icon.Bind(PathIcon.DataProperty, icon.GetResourceObservable(iconKey));
+        return new Button
+        {
+            Classes = { "small" },
+            Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Children = { icon, label } },
+        };
     }
 }

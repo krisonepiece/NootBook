@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -25,6 +24,24 @@ internal static class PiperVoiceSettings
         }
     }
 
+    // Each voice: name on the first line, state, language and size in 12px underneath; the voice in use is tagged.
+    private static Avalonia.Controls.Templates.FuncDataTemplate<VoiceRow> VoiceTemplate() => new((row, _) =>
+    {
+        var details = new List<string> { UiStrings.Get(row.Downloaded ? "UiVoiceDownloaded" : "UiVoiceNotDownloaded") };
+        if (row.Language is { } language)
+            details.Add(language);
+        if (row.CatalogVoice is { } voice)
+            details.Add($"{voice.ModelBytes / 1048576d:F0} MB");
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            Children = { new TextBlock { Text = row.Id, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } } };
+        if (row.Active)
+            name.Children.Add(new Border { Classes = { "tag", "ok" }, VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = UiStrings.Get("UiVoiceInUse") } });
+        var panel = new StackPanel { Spacing = 2, Children = { name, new TextBlock { Text = string.Join(" · ", details), Classes = { "muted" }, FontSize = 12 } } };
+        AutomationProperties.SetName(panel, row.ToString());
+        return panel;
+    }, supportsRecycling: false);
+
     internal static async Task ShowAsync(Window owner)
     {
         var settings = new LocalSpeechSettings();
@@ -33,29 +50,30 @@ internal static class PiperVoiceSettings
         var allLanguages = UiStrings.Get("UiAllVoiceLanguages");
         var languages = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = UiStrings.Get("UiChooseLanguage") };
         AutomationProperties.SetName(languages, UiStrings.Get("UiChooseLanguage"));
-        var voices = new ListBox { Height = 230 };
+        var voices = new ListBox { Height = 280, ItemTemplate = VoiceTemplate() };
         AutomationProperties.SetName(voices, UiStrings.Get("UiChooseVoice"));
         var installedOnly = new CheckBox { Content = UiStrings.Get("UiShowDownloadedVoices") };
-        var download = new Button { Content = UiStrings.Get("UiDownloadUse") };
+        // The voice list's own action (download and use) is the dialog's one primary button.
+        var download = new Button { Content = UiStrings.Get("UiDownloadUse"), Classes = { "accent" } };
         var preview = new Button { Content = UiStrings.Get("UiListen") };
-        var refresh = new Button { Content = UiStrings.Get("UiReloadVoices") };
-        var manual = new Button { Content = UiStrings.Get("UiManualVoice") };
-        var close = new Button { Content = UiStrings.Get("UiClose") };
+        var refresh = new Button { Content = UiStrings.Get("UiReloadVoices"), Classes = { "secondary" } };
+        var manual = DialogShell.Secondary(UiStrings.Get("UiManualVoice"));
+        manual.Classes.Add("secondary");
+        var close = DialogShell.Cancel(UiStrings.Get("UiClose"));
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, IsVisible = false };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        var empty = new TextBlock { Text = UiStrings.Get("UiNoMatchingVoices"), TextWrapping = TextWrapping.Wrap };
-        var dialog = new Window
+        var empty = new TextBlock { Text = UiStrings.Get("UiNoMatchingVoices"), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
+        languages.MinWidth = 220;
+        languages.HorizontalAlignment = HorizontalAlignment.Left;
+        installedOnly.VerticalAlignment = VerticalAlignment.Center;
+        var dialog = DialogShell.Create(UiStrings.Get("UiVoiceTitle"), new StackPanel { Spacing = 12, Children =
         {
-            Title = UiStrings.Get("UiVoiceTitle"), Width = 640, Height = 610, MinHeight = 400,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = new StackPanel { Spacing = 12, Margin = new Thickness(20), Children =
-            {
-                new TextBlock { Text = UiStrings.Get("UiVoiceIntro"), TextWrapping = TextWrapping.Wrap },
-                languages, installedOnly, voices, empty, progress, status,
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { download, preview, refresh, manual, close } },
-            } } },
-        };
+            new TextBlock { Text = UiStrings.Get("UiVoiceIntro"), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } },
+            new WrapPanel { ItemSpacing = 16, LineSpacing = 8, Children = { languages, installedOnly } },
+            voices, empty, progress, status,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, preview, refresh } },
+        } }, [manual, close], wide: true);
         PiperVoice[] catalog = [];
         string[] downloaded = [];
         SpeechSettings? saved = null;

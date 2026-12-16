@@ -1,63 +1,97 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NootBook.Desktop.ViewModels"
+             xmlns:views="using:NootBook.Desktop.Views"
              xmlns:analysis="using:NootBook.Application.Analysis"
              x:Class="NootBook.Desktop.Views.AiSettingsView"
              x:Name="AiSettings"
              x:DataType="vm:AiSettingsViewModel">
-    <Grid ColumnDefinitions="155,*" ColumnSpacing="14">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Classes="sectionHeading" Margin="0,0,0,10" Text="{DynamicResource UiAiProfiles}" />
-        <Button DockPanel.Dock="Bottom" Margin="0,12,0,0" Content="{DynamicResource UiAiNewProfile}" Command="{Binding NewProfileCommand}" IsEnabled="{Binding !IsBusy}" />
-        <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="{DynamicResource UiAiProfiles}">
-          <ListBox.ItemTemplate>
-            <DataTemplate DataType="analysis:AiProfile">
-              <StackPanel Spacing="5">
-                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding Provider}" Opacity="0.7"/>
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-        <Border Classes="studySection" MaxWidth="1000">
-        <StackPanel Spacing="18">
-            <TextBlock Text="{DynamicResource UiAiSettings}" FontSize="22" FontWeight="SemiBold" />
-            <StackPanel Spacing="6">
-                <TextBlock Text="{DynamicResource UiAiActive}" FontWeight="SemiBold" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBlock Text="{Binding ActiveProfileLabel}"
-                               TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="{DynamicResource UiAiDisable}" Command="{Binding DisableAnalysisCommand}" />
-                </Grid>
+    <UserControl.Styles>
+        <!-- Saved profiles as selectable cards; the one being edited gets the accent outline. -->
+        <Style Selector="ListBox.profileCards">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8" />
+                </ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        </Style>
+        <Style Selector="ListBox.profileCards ListBoxItem">
+            <Setter Property="Padding" Value="16,10" />
+            <Setter Property="MinWidth" Value="180" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        </Style>
+        <Style Selector="ListBox.profileCards ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.profileCards ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="StackPanel.field">
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="StackPanel.field > TextBlock.help">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="16">
+            <TextBlock Text="{DynamicResource UiAiPrivacy}" Classes="muted" FontSize="13" />
+            <views:SettingRow Title="{DynamicResource UiAiActive}" Description="{Binding ActiveProfileLabel}">
+                <Button Classes="small" Content="{DynamicResource UiAiDisable}" Command="{Binding DisableAnalysisCommand}" />
+            </views:SettingRow>
+
+            <StackPanel Spacing="8">
+                <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiProfiles}" />
+                <ListBox Classes="profileCards" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                         IsVisible="{Binding Profiles.Count}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="{DynamicResource UiAiProfiles}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="analysis:AiProfile">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="260">
+                                    <Run Text="{Binding Provider}" /><Run Text=" · " /><Run Text="{Binding Model}" />
+                                </TextBlock>
+                                <TextBlock Text="{DynamicResource UiAiInUse}" IsVisible="{Binding IsActive}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Classes="small" HorizontalAlignment="Left" Command="{Binding NewProfileCommand}" IsEnabled="{Binding !IsBusy}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" />
+                        <TextBlock Text="{DynamicResource UiAiNewProfile}" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
-            <Separator />
-<StackPanel Spacing="6">
-                <TextBlock Text="{DynamicResource UiAiProfileName}" />
-                <TextBox HorizontalAlignment="Left" MinWidth="200" MaxWidth="320" Text="{Binding ProfileName}" PlaceholderText="{DynamicResource UiAiProfileExample}" MaxLength="80"
-                         AutomationProperties.Name="{DynamicResource UiAiProfileName}" IsEnabled="{Binding !IsBusy}" />
-            </StackPanel>
-            <StackPanel Spacing="6">
-                <TextBlock Text="{DynamicResource UiProvider}" />
-                <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider, Mode=TwoWay}"
-                          Classes="formChoice" AutomationProperties.Name="{DynamicResource UiProvider}" IsEnabled="{Binding !IsBusy}" />
-            </StackPanel>
-            <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16" IsEnabled="{Binding !IsBusy}">
+                <StackPanel Classes="field">
+                    <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiProfileName}" />
+                    <TextBox Text="{Binding ProfileName}" PlaceholderText="{DynamicResource UiAiProfileExample}" MaxLength="80"
+                             AutomationProperties.Name="{DynamicResource UiAiProfileName}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Classes="field">
+                    <TextBlock Classes="fieldLabel" Text="{DynamicResource UiProvider}" />
+                    <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="{DynamicResource UiProvider}" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Classes="field" IsEnabled="{Binding !IsBusy}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <TextBlock Text="{DynamicResource UiAiModels}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Click="OnAddModels"
-                            ToolTip.Tip="{DynamicResource UiAiAddModel}" AutomationProperties.Name="{DynamicResource UiAiAddModel}">
+                    <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiModels}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="small" Click="OnAddModels" AutomationProperties.Name="{DynamicResource UiAiAddModel}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" />
                             <TextBlock Text="{DynamicResource UiAiAddModel}" />
                         </StackPanel>
                     </Button>
                 </Grid>
-                <TextBlock Text="{DynamicResource UiAiNoModels}" IsVisible="{Binding !Models.Count}"
-                           TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
-                <TextBlock Text="{DynamicResource UiAiModelsHelp}" IsVisible="{Binding Models.Count}"
-                           TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
                 <ListBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model, Mode=TwoWay}"
                          IsVisible="{Binding Models.Count}" MaxHeight="216"
                          AutomationProperties.Name="{DynamicResource UiAiModels}"
@@ -66,114 +100,136 @@
                         <Style Selector="ListBoxItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         </Style>
-                        <Style Selector="ListBoxItem TextBlock.defaultModel">
+                        <Style Selector="ListBoxItem Border.defaultModel">
                             <Setter Property="IsVisible" Value="False" />
                         </Style>
-                        <Style Selector="ListBoxItem:selected TextBlock.defaultModel">
+                        <Style Selector="ListBoxItem:selected Border.defaultModel">
                             <Setter Property="IsVisible" Value="True" />
                         </Style>
                     </ListBox.Styles>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="x:String">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Classes="defaultModel" Text="{DynamicResource UiAiDefaultModel}"
-                                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <Button Grid.Column="2" Classes="actionIcon"
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFontFamily}" />
+                                <Border Grid.Column="1" Classes="tag ok defaultModel" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource UiAiDefaultModel}" />
+                                </Border>
+                                <Button Grid.Column="2" Classes="actionIcon small"
                                         Command="{Binding #AiSettings.((vm:AiSettingsViewModel)DataContext).RemoveModelCommand}"
                                         CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource UiAiRemoveModel}"
                                         AutomationProperties.Name="{DynamicResource UiAiRemoveModel}">
-                                    <PathIcon Data="{StaticResource IconTrash}" Width="16" Height="16" />
+                                    <PathIcon Data="{StaticResource IconClose}" />
                                 </Button>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <TextBlock Classes="help" Text="{DynamicResource UiAiNoModels}" IsVisible="{Binding !Models.Count}" />
+                <TextBlock Classes="help" Text="{DynamicResource UiAiModelsHelp}" IsVisible="{Binding Models.Count}" />
             </StackPanel>
-            <StackPanel Spacing="6" IsVisible="{Binding UsesEditableEndpoint}">
-                <TextBlock Text="{DynamicResource UiAiEndpoint}" />
-                <TextBox Text="{Binding Endpoint}" PlaceholderText="https://example.com/v1"
-                         AutomationProperties.Name="{DynamicResource UiAiEndpoint}" IsEnabled="{Binding !IsBusy}" />
-                <TextBlock Text="{DynamicResource UiAiEndpointHelp}"
-                           TextWrapping="Wrap" Opacity="0.8" />
+
+            <StackPanel Classes="field" IsVisible="{Binding UsesEditableEndpoint}" IsEnabled="{Binding !IsBusy}">
+                <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiEndpoint}" />
+                <TextBox Text="{Binding Endpoint}" PlaceholderText="https://example.com/v1" FontFamily="{DynamicResource MonoFontFamily}"
+                         AutomationProperties.Name="{DynamicResource UiAiEndpoint}" />
+                <TextBlock Classes="help" Text="{DynamicResource UiAiEndpointHelp}" />
             </StackPanel>
-            <StackPanel Spacing="6">
-                <TextBlock Text="{DynamicResource UiApiKey}" />
-                <TextBox Text="{Binding ApiKey, Mode=TwoWay}" PasswordChar="*" RevealPassword="False"
-                         MaxLength="1024" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="{DynamicResource UiApiKey}" />
-                <TextBlock Text="{DynamicResource UiAiSavedKey}" IsVisible="{Binding HasSavedKey}" Opacity="0.8" />
-                <StackPanel IsVisible="{Binding AllowsEmptyKey}">
-                    <TextBlock Text="{DynamicResource UiAiOptionalKey}" Opacity="0.8" />
-                    <CheckBox Content="{DynamicResource UiAiClearKey}" IsChecked="{Binding ClearSavedKey}"
-                              IsVisible="{Binding HasSavedKey}" IsEnabled="{Binding !IsBusy}" />
-                </StackPanel>
+
+            <StackPanel Classes="field" IsEnabled="{Binding !IsBusy}">
+                <TextBlock Classes="fieldLabel" Text="{DynamicResource UiApiKey}" />
+                <TextBox Text="{Binding ApiKey, Mode=TwoWay}" PasswordChar="•" RevealPassword="False"
+                         MaxLength="1024" AutomationProperties.Name="{DynamicResource UiApiKey}" />
+                <TextBlock Classes="help" Text="{DynamicResource UiAiSavedKey}" IsVisible="{Binding HasSavedKey}" />
+                <TextBlock Classes="help" Text="{DynamicResource UiAiOptionalKey}" IsVisible="{Binding AllowsEmptyKey}" />
+                <CheckBox Content="{DynamicResource UiAiClearKey}" IsChecked="{Binding ClearSavedKey}">
+                    <CheckBox.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="AllowsEmptyKey" />
+                            <Binding Path="HasSavedKey" />
+                        </MultiBinding>
+                    </CheckBox.IsVisible>
+                </CheckBox>
             </StackPanel>
-            <Border Classes="subSection" IsEnabled="{Binding !IsBusy}">
+
+            <!-- 批次、逾時、token、Temperature: opens by itself when the profile already uses any of them. -->
+            <Expander Classes="advanced" Header="{DynamicResource UiAiAdvanced}" IsExpanded="{Binding IsAdvancedExpanded, Mode=TwoWay}"
+                      IsEnabled="{Binding !IsBusy}">
+                <Expander.HeaderTemplate>
+                    <DataTemplate DataType="x:String">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                            <TextBlock Classes="caption" FontWeight="Normal" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Text="{DynamicResource UiAiAdvancedSummary}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </Expander.HeaderTemplate>
                 <StackPanel Spacing="12">
-                    <TextBlock Classes="subHeading" Text="{DynamicResource UiAiAdvanced}" />
-                    <TextBlock Text="{DynamicResource UiAiAdvancedHelp}"
-                               TextWrapping="Wrap" Opacity="0.8" />
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{DynamicResource UiAiBatchSize}" />
-                            <NumericUpDown Classes="compactNumber" Text="{Binding BatchSize, Mode=TwoWay}" Minimum="1" Maximum="80" Increment="1" FormatString="0" Width="104" HorizontalAlignment="Left" PlaceholderText="20" AutomationProperties.Name="{DynamicResource UiAiBatchSize}" />
+                    <TextBlock Text="{DynamicResource UiAiAdvancedHelp}" Classes="muted" FontSize="12" />
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="12">
+                        <StackPanel Classes="field">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiBatchSize}" />
+                            <NumericUpDown Text="{Binding BatchSize, Mode=TwoWay}" Minimum="1" Maximum="80" Increment="1" FormatString="0" PlaceholderText="20"
+                                           AutomationProperties.Name="{DynamicResource UiAiBatchSize}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="{DynamicResource UiAiTimeout}" />
-                            <NumericUpDown Classes="compactNumber" Text="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="1" Maximum="1800" Increment="10" FormatString="0" Width="120" HorizontalAlignment="Left" PlaceholderText="120" AutomationProperties.Name="{DynamicResource UiAiTimeout}" />
+                        <StackPanel Grid.Column="1" Classes="field">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiTimeout}" />
+                            <NumericUpDown Text="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="1" Maximum="1800" Increment="10" FormatString="0" PlaceholderText="120"
+                                           AutomationProperties.Name="{DynamicResource UiAiTimeout}" />
                         </StackPanel>
-                    </Grid>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{DynamicResource UiAiInputLimit}" />
-                            <NumericUpDown Classes="compactNumber" Text="{Binding MaxPromptTokens, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1000" FormatString="0" Width="184" HorizontalAlignment="Left" PlaceholderText="{DynamicResource UiAiByLineCount}"
-                                     AutomationProperties.Name="{DynamicResource UiAiInputLimit}" />
+                        <StackPanel Grid.Row="1" Classes="field">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiInputLimit}" />
+                            <NumericUpDown Text="{Binding MaxPromptTokens, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1000" FormatString="0"
+                                           PlaceholderText="{DynamicResource UiAiByLineCount}" AutomationProperties.Name="{DynamicResource UiAiInputLimit}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="{DynamicResource UiAiOutputLimit}" />
-                            <NumericUpDown Classes="compactNumber" Text="{Binding MaxOutputTokens, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1000" FormatString="0" Width="184" HorizontalAlignment="Left" PlaceholderText="{DynamicResource UiAiUseDefault}"
-                                     AutomationProperties.Name="{DynamicResource UiAiOutputLimit}" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Classes="field">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiOutputLimit}" />
+                            <NumericUpDown Text="{Binding MaxOutputTokens, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1000" FormatString="0"
+                                           PlaceholderText="{DynamicResource UiAiUseDefault}" AutomationProperties.Name="{DynamicResource UiAiOutputLimit}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Classes="field" IsVisible="{Binding ShowsTemperature}">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiTemperatureLabel}" />
+                            <NumericUpDown Text="{Binding Temperature, Mode=TwoWay}" Minimum="0" Maximum="2" Increment="0.1" FormatString="0.##"
+                                           PlaceholderText="{DynamicResource UiAiTemperatureHelp}" ToolTip.Tip="{DynamicResource UiAiTemperatureHelp}"
+                                           AutomationProperties.Name="{DynamicResource UiAiTemperatureLabel}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Classes="field" IsVisible="{Binding IsOllamaProvider}">
+                            <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiOllamaContext}" />
+                            <NumericUpDown Text="{Binding OllamaContextLength, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1024" FormatString="0"
+                                           PlaceholderText="{DynamicResource UiAiServerDefault}" AutomationProperties.Name="{DynamicResource UiAiOllamaContext}" />
                         </StackPanel>
                     </Grid>
                     <CheckBox Content="{DynamicResource UiAiCompletionTokens}"
                               IsChecked="{Binding UseMaxCompletionTokens}" IsVisible="{Binding IsCompatibleProvider}" />
-                    <StackPanel Spacing="4" IsVisible="{Binding ShowsTemperature}">
-                        <TextBlock Text="{DynamicResource UiAiTemperatureLabel}" />
-                        <NumericUpDown Classes="compactNumber" Text="{Binding Temperature, Mode=TwoWay}" Minimum="0" Maximum="2" Increment="0.1" FormatString="0.##" Width="184" HorizontalAlignment="Left" PlaceholderText="{DynamicResource UiAiTemperatureHelp}" ToolTip.Tip="{DynamicResource UiAiTemperatureHelp}" AutomationProperties.Name="{DynamicResource UiAiTemperatureLabel}" />
-                    </StackPanel>
-                    <StackPanel Spacing="4" IsVisible="{Binding IsOllamaProvider}">
-                        <TextBlock Text="{DynamicResource UiAiOllamaContext}" />
-                        <NumericUpDown Classes="compactNumber" Text="{Binding OllamaContextLength, Mode=TwoWay}" Minimum="1" Maximum="2147483647" Increment="1024" FormatString="0" Width="184" HorizontalAlignment="Left" PlaceholderText="{DynamicResource UiAiServerDefault}"
-                                 AutomationProperties.Name="{DynamicResource UiAiOllamaContext}" />
-                    </StackPanel>
                 </StackPanel>
-            </Border>
-            <WrapPanel ItemSpacing="8" LineSpacing="8">
-                <Button Content="{DynamicResource UiTestConnection}" Command="{Binding TestConnectionCommand}" />
-                <Button Content="{DynamicResource UiTestChat}" Command="{Binding TestBasicChatCommand}" IsVisible="{Binding IsCompatibleProvider}"
-                        ToolTip.Tip="{DynamicResource UiAiChatHelp}" />
-                <Button Content="{DynamicResource UiAiStopBasic}" Command="{Binding TestBasicChatCancelCommand}"
-                        IsVisible="{Binding TestBasicChatCommand.IsRunning}" />
-                <Button Content="{DynamicResource UiAiStopTest}" Command="{Binding TestConnectionCancelCommand}"
-                        IsVisible="{Binding TestConnectionCommand.IsRunning}" />
-                <Button Content="{DynamicResource UiAiSaveEncrypted}" Classes="accent" Command="{Binding SaveCommand}" />
-                <Button Content="{DynamicResource UiAiActivate}" Command="{Binding ActivateCommand}" />
-                <Button Content="{DynamicResource UiAiRemove}" Command="{Binding RequestClearCommand}" />
-            </WrapPanel>
-            <StackPanel Spacing="8" IsVisible="{Binding IsClearConfirmationVisible}">
-                <TextBlock Text="{DynamicResource UiAiRemoveHelp}"
-                           TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="{DynamicResource UiAiConfirmRemove}" Command="{Binding ConfirmClearCommand}" />
-                    <Button Content="{DynamicResource UiCancel}" Command="{Binding CancelClearCommand}" />
-                </StackPanel>
+            </Expander>
+
+            <StackPanel Spacing="8">
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Button Content="{DynamicResource UiTestConnection}" Command="{Binding TestConnectionCommand}" />
+                    <Button Content="{DynamicResource UiAiStopTest}" Command="{Binding TestConnectionCancelCommand}"
+                            IsVisible="{Binding TestConnectionCommand.IsRunning}" />
+                    <Button Content="{DynamicResource UiTestChat}" Command="{Binding TestBasicChatCommand}" IsVisible="{Binding IsCompatibleProvider}"
+                            ToolTip.Tip="{DynamicResource UiAiChatHelp}" />
+                    <Button Content="{DynamicResource UiAiStopBasic}" Command="{Binding TestBasicChatCancelCommand}"
+                            IsVisible="{Binding TestBasicChatCommand.IsRunning}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{DynamicResource UiAiTestHelp}" Classes="caption" TextWrapping="Wrap" />
             </StackPanel>
-            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock Text="{DynamicResource UiAiTestHelp}"
-                       TextWrapping="Wrap" Opacity="0.8" />
-            <TextBlock Text="{DynamicResource UiAiPrivacy}"
-                       TextWrapping="Wrap" Opacity="0.8" />
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                <Button Classes="secondary" Foreground="{DynamicResource DangerBrush}" Command="{Binding RequestClearCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconTrash}" Width="16" Height="16" />
+                        <TextBlock Text="{DynamicResource UiAiRemove}" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="{DynamicResource UiAiActivate}" Command="{Binding ActivateCommand}" />
+                    <Button Content="{DynamicResource UiAiSaveEncrypted}" Classes="accent" Command="{Binding SaveCommand}" />
+                </StackPanel>
+            </Grid>
         </StackPanel>
-        </Border>
-    </ScrollViewer></Grid>
+    </ScrollViewer>
 </UserControl>

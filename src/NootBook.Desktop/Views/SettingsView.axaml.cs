@@ -1,19 +1,31 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using NootBook.Desktop.Services;
 
 namespace NootBook.Desktop.Views;
 
-/// <summary>Central settings page for appearance, AI, and offline speech.</summary>
+/// <summary>
+/// Settings as one scrolling page: anchor pills on top jump to a section and follow the section in view. Every change
+/// applies and saves immediately.
+/// </summary>
 public partial class SettingsView : UserControl
 {
     private readonly LocalSpeechSettings speech = new();
     private readonly string? preferencesPath;
+    private readonly List<(StackPanel Section, Button Anchor)> anchors = [];
     private SpeechSettings? speechSettings;
     private bool speechLoadFailed;
     // Settings save as soon as a value changes; this stays false while the page fills in saved values.
     private bool autoSave;
+    private string? accent;
+    private IDisposable? accentHelp;
+    // A clicked anchor stays highlighted while the page sits at the offset it scrolled to, even when the
+    // section is too close to the end to reach the top.
+    private (StackPanel Section, double Offset)? jump;
 
     /// <summary>Creates the settings page with saved appearance preferences.</summary>
     public SettingsView() : this(null) { }
@@ -25,63 +37,164 @@ public partial class SettingsView : UserControl
         var saved = DesktopPreferences.Load(preferencesPath);
         LanguageInput.SelectedIndex = saved.Language == "en" ? 1 : 0;
         ThemeInput.SelectedIndex = saved.Theme switch { "light" => 1, "dark" => 2, _ => 0 };
-        AccentInput.Text = saved.Accent;
+        BuildSwatches();
+        ShowAccent(saved.Accent);
         SetVideoChoices(Array.IndexOf(DesktopPreferences.PlaybackRates.ToArray(), saved.VideoSpeed),
             Array.IndexOf(DesktopPreferences.SentencePlayCounts.ToArray(), saved.SentencePlayCount), saved.FollowPauseSeconds);
         SubtitleSizeInput.Value = saved.SubtitleSize;
         SpeechSpeedInput.Value = (decimal)saved.SpeechSpeed;
         AudioPaddingInput.Value = saved.AudioPaddingMs;
+        foreach (var section in new[] { AppearanceSection, VideoSection, SpeechSection, AiSection, AudioSection, ToolsSection,
+                     BackupSection, UpdatesSection })
+            AddAnchor(section);
+        MarkAnchor(AppearanceSection);
         autoSave = true;
     }
-
-    private void OnAppearanceChanged(object? sender, RoutedEventArgs e) { if (autoSave) OnSave(sender, new RoutedEventArgs()); }
-    private void OnVideoChanged(object? sender, RoutedEventArgs e) { if (autoSave) OnSaveVideo(sender, new RoutedEventArgs()); }
-    private void OnSpeechChanged(object? sender, RoutedEventArgs e) { if (autoSave) OnSaveSpeech(sender, new RoutedEventArgs()); }
-    private void OnSubtitleAudioChanged(object? sender, RoutedEventArgs e) { if (autoSave) OnSaveSubtitleAudio(sender, new RoutedEventArgs()); }
 
     /// <inheritdoc />
     protected override async void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
         if (DataContext is ViewModels.SettingsViewModel { ShowUpdates: true })
-            Sections.SelectedItem = UpdatesSection;
+            Dispatcher.UIThread.Post(() => JumpTo(UpdatesSection), DispatcherPriority.Loaded);
         await RefreshVoicesAsync();
     }
 
-    private void OnPreset(object? sender, RoutedEventArgs e)
+    private void AddAnchor(StackPanel section)
     {
-        if (sender is Button { Tag: string color })
-            AccentInput.Text = color;
+        var key = (string)section.Tag!;
+        var anchor = new Button { Classes = { "anchorTab" } };
+        anchor.Bind(ContentProperty, anchor.GetResourceObservable(key));
+        anchor.Bind(AutomationProperties.NameProperty, anchor.GetResourceObservable(key));
+        anchor.Click += (_, _) => JumpTo(section);
+        Anchors.Children.Add(anchor);
+        anchors.Add((section, anchor));
+    }
+
+    private void JumpTo(StackPanel section)
+    {
+        if (section.TranslatePoint(default, Sections) is not { } top)
+            return;
+        var max = Math.Max(0, Scroller.Extent.Height - Scroller.Viewport.Height);
+        var offset = Math.Clamp(top.Y, 0, max);
+        jump = (section, offset);
+        Scroller.Offset = new Vector(Scroller.Offset.X, offset);
+        MarkAnchor(section);
+    }
+
+    private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (jump is { } target && Math.Abs(Scroller.Offset.Y - target.Offset) < 1)
+        {
+            MarkAnchor(target.Section);
+            return;
+        }
+        jump = null;
+        var current = anchors[0].Section;
+        foreach (var (section, _) in anchors)
+            if (section.TranslatePoint(default, Sections) is { } top && top.Y <= Scroller.Offset.Y + 24)
+                current = section;
+        if (Scroller.Offset.Y > 0 && Scroller.Offset.Y >= Scroller.Extent.Height - Scroller.Viewport.Height - 1)
+            current = anchors[^1].Section;
+        MarkAnchor(current);
+    }
+
+    private void MarkAnchor(StackPanel current)
+    {
+        foreach (var (section, anchor) in anchors)
+            anchor.Classes.Set("selected", ReferenceEquals(section, current));
+    }
+
+    private void BuildSwatches()
+    {
+        foreach (var (hex, labelKey) in AccentPalette.Presets)
+        {
+            var swatch = new Button
+            {
+                Classes = { "swatch" }, Tag = hex,
+                Content = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Brush.Parse(hex) },
+            };
+            swatch.Bind(ToolTip.TipProperty, swatch.GetResourceObservable(labelKey));
+            swatch.Bind(AutomationProperties.NameProperty, swatch.GetResourceObservable(labelKey));
+            swatch.Click += (_, _) => ApplyAccent(hex);
+            Swatches.Children.Add(swatch);
+        }
+    }
+
+    private void ShowAccent(string hex)
+    {
+        accent = hex;
+        var wasSaving = autoSave;
+        autoSave = false;
+        AccentInput.Text = hex;
+        autoSave = wasSaving;
+        foreach (var swatch in Swatches.Children.OfType<Button>())
+            swatch.Classes.Set("selected", string.Equals(swatch.Tag as string, hex, StringComparison.OrdinalIgnoreCase));
+        ShowAccentError(null);
+    }
+
+    private void ShowAccentError(string? reason)
+    {
+        AccentRow.IsError = reason is not null;
+        accentHelp?.Dispose();
+        accentHelp = null;
+        if (reason is null)
+            accentHelp = AccentRow.Bind(SettingRow.DescriptionProperty, AccentRow.GetResourceObservable("UiAccentHelp"));
+        else
+            AccentRow.Description = reason;
+    }
+
+    private void ApplyAccent(string hex)
+    {
+        if (AccentPalette.TryApply(hex, out var reason, preferencesPath))
+            ShowAccent(AccentPalette.Format(Color.Parse(hex)));
+        else
+            ShowAccentError(reason);
     }
 
     private void OnAccentChanged(object? sender, TextChangedEventArgs e)
     {
-        if (AccentPreview is { } preview)
-            preview.Background = DesktopPreferences.TryReadAccent(AccentInput.Text?.Trim(), out var accent)
-                ? new SolidColorBrush(accent) : Brushes.Transparent;
-        if (autoSave && DesktopPreferences.TryReadAccent(AccentInput.Text?.Trim(), out _))
-            OnSave(sender, new RoutedEventArgs());
-    }
-
-    private async void OnSave(object? sender, RoutedEventArgs e)
-    {
-        var accent = AccentInput.Text?.Trim();
-        if (!AccentPalette.Validate(accent, out _, out var reason))
+        if (!autoSave)
+            return;
+        var text = AccentInput.Text?.Trim() ?? "";
+        if (text.Length < 7)
         {
-            Status.Text = reason;
+            ShowAccentError(null);
             return;
         }
+        if (!string.Equals(text, accent, StringComparison.OrdinalIgnoreCase))
+            ApplyAccent(text);
+    }
+
+    private void OnAccentLostFocus(object? sender, RoutedEventArgs e)
+    {
+        var text = AccentInput.Text?.Trim();
+        if (string.IsNullOrEmpty(text))
+            ShowAccent(accent ?? AccentPalette.DefaultHex);
+        else if (!AccentPalette.Validate(text, out _, out var reason))
+            ShowAccentError(reason);
+    }
+
+    private async void OnLanguageChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!autoSave)
+            return;
         var language = (LanguageInput.SelectedItem as ComboBoxItem)?.Tag as string ?? "zh-Hant";
-        var theme = (ThemeInput.SelectedItem as ComboBoxItem)?.Tag as string ?? "system";
-        var updated = await SavePreferencesAsync(SaveButton, Status,
-            saved => saved with { Language = language, Theme = theme, Accent = accent! });
-        if (updated is not null && Avalonia.Application.Current is { } app)
+        if (await SavePreferencesAsync(saved => saved with { Language = language }) is { } updated && Avalonia.Application.Current is { } app)
         {
             updated.Apply(app);
             SetVideoChoices(VideoSpeedInput.SelectedIndex, SentencePlayCountInput.SelectedIndex, FollowPauseInput.SelectedIndex);
             ShowCurrentVoices();
-            Status.Text = UiStrings.Get("UiSaved");
         }
+    }
+
+    private async void OnThemeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!autoSave)
+            return;
+        var theme = (ThemeInput.SelectedItem as ListBoxItem)?.Tag as string ?? "system";
+        if (await SavePreferencesAsync(saved => saved with { Theme = theme }) is { } updated && Avalonia.Application.Current is { } app)
+            updated.Apply(app);
     }
 
     private void SetVideoChoices(int speed, int count, int pause)
@@ -99,46 +212,50 @@ public partial class SettingsView : UserControl
         autoSave = wasSaving;
     }
 
-    private async void OnSaveVideo(object? sender, RoutedEventArgs e)
+    private async void OnVideoChanged(object? sender, RoutedEventArgs e)
     {
+        if (!autoSave)
+            return;
         if (VideoSpeedInput.SelectedIndex < 0 || SentencePlayCountInput.SelectedIndex < 0 || FollowPauseInput.SelectedIndex < 0 ||
             !TryReadWholeNumber(SubtitleSizeInput, out var size))
         {
-            VideoStatus.Text = UiStrings.Get("UiVideoPreferenceInputError");
+            ToastService.Show(UiStrings.Get("UiVideoPreferenceInputError"));
             return;
         }
         var speed = DesktopPreferences.PlaybackRates[VideoSpeedInput.SelectedIndex];
         var count = DesktopPreferences.SentencePlayCounts[SentencePlayCountInput.SelectedIndex];
         var pause = FollowPauseInput.SelectedIndex;
-        await SavePreferencesAsync(SaveVideo, VideoStatus,
-            saved => saved with
-            {
-                VideoSpeed = speed,
-                SubtitleSize = size,
-                SentencePlayCount = count,
-                FollowPauseSeconds = pause,
-            });
+        await SavePreferencesAsync(saved => saved with
+        {
+            VideoSpeed = speed,
+            SubtitleSize = size,
+            SentencePlayCount = count,
+            FollowPauseSeconds = pause,
+        });
     }
 
-    private async void OnSaveSpeech(object? sender, RoutedEventArgs e)
+    private async void OnSpeechChanged(object? sender, RoutedEventArgs e)
     {
+        if (!autoSave)
+            return;
         if (SpeechSpeedInput.Value is not { } speed || speed is < 0.5m or > 2m)
         {
-            SpeechStatus.Text = UiStrings.Get("UiSpeechPreferenceInputError");
+            ToastService.Show(UiStrings.Get("UiSpeechPreferenceInputError"));
             return;
         }
-        await SavePreferencesAsync(SaveSpeech, SpeechStatus, saved => saved with { SpeechSpeed = (double)speed });
+        await SavePreferencesAsync(saved => saved with { SpeechSpeed = (double)speed });
     }
 
-    private async void OnSaveSubtitleAudio(object? sender, RoutedEventArgs e)
+    private async void OnSubtitleAudioChanged(object? sender, RoutedEventArgs e)
     {
+        if (!autoSave)
+            return;
         if (!TryReadWholeNumber(AudioPaddingInput, out var padding))
         {
-            SubtitleAudioStatus.Text = UiStrings.Get("UiSubtitleAudioPreferenceInputError");
+            ToastService.Show(UiStrings.Get("UiSubtitleAudioPreferenceInputError"));
             return;
         }
-        await SavePreferencesAsync(SaveSubtitleAudio, SubtitleAudioStatus,
-            saved => saved with { AudioPaddingMs = padding });
+        await SavePreferencesAsync(saved => saved with { AudioPaddingMs = padding });
     }
 
     internal static bool TryReadWholeNumber(NumericUpDown input, out int result)
@@ -150,25 +267,17 @@ public partial class SettingsView : UserControl
         return true;
     }
 
-    private async Task<DesktopPreferences?> SavePreferencesAsync(Button button, TextBlock status,
-        Func<DesktopPreferences, DesktopPreferences> edit)
+    private async Task<DesktopPreferences?> SavePreferencesAsync(Func<DesktopPreferences, DesktopPreferences> edit)
     {
-        button.IsEnabled = false;
         try
         {
-            var updated = await DesktopPreferences.UpdateAsync(edit, preferencesPath);
-            status.Text = UiStrings.Get("UiSaved");
-            return updated;
+            return await DesktopPreferences.UpdateAsync(edit, preferencesPath);
         }
         catch (Exception exception)
         {
             DesktopDiagnostics.Failure(UiStrings.Get("UiSavePreferencesFailed"), exception);
-            status.Text = UiStrings.Get("UiSavePreferencesFailed");
+            ToastService.Show(UiStrings.Get("UiSavePreferencesFailed"));
             return null;
-        }
-        finally
-        {
-            button.IsEnabled = true;
         }
     }
 
@@ -188,11 +297,11 @@ public partial class SettingsView : UserControl
         try
         {
             var removed = await Task.Run(LocalSpeechSettings.ClearCacheAsync);
-            SpeechCacheStatus.Text = string.Format(UiStrings.Get("UiSpeechCacheCleared"), removed);
+            ToastService.Show(string.Format(UiStrings.Get("UiSpeechCacheCleared"), removed));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            SpeechCacheStatus.Text = string.Format(UiStrings.Get("UiSpeechCacheFailed"), UiStrings.ErrorDetail(exception));
+            ToastService.Show(string.Format(UiStrings.Get("UiSpeechCacheFailed"), UiStrings.ErrorDetail(exception)));
         }
         finally { ClearSpeechCache.IsEnabled = true; }
     }
@@ -214,30 +323,28 @@ public partial class SettingsView : UserControl
 
     private void ShowCurrentVoices()
     {
-        CurrentVoices.Children.Clear();
-        if (speechLoadFailed)
+        var lines = new List<string>();
+        var missing = false;
+        if (!speechLoadFailed)
         {
-            AddVoiceText(UiStrings.Get("UiVoiceSettingsUnavailable"));
-            return;
+            if (speechSettings?.Voices is { } voices)
+                foreach (var (language, model) in voices.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
+                    lines.Add(ModelLine(language, model, ref missing));
+            if (speechSettings?.Model is { } fallback && !string.IsNullOrWhiteSpace(fallback))
+                lines.Add(ModelLine(UiStrings.Get("UiVoiceFallback"), fallback, ref missing));
         }
-
-        if (speechSettings?.Voices is { } voices)
-            foreach (var (language, model) in voices.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
-                AddModel(language, model);
-        if (speechSettings?.Model is { } fallback && !string.IsNullOrWhiteSpace(fallback))
-            AddModel(UiStrings.Get("UiVoiceFallback"), fallback);
-        if (CurrentVoices.Children.Count == 0)
-            AddVoiceText(UiStrings.Get("UiNoCurrentVoices"));
+        VoicesRow.IsError = speechLoadFailed || missing;
+        VoicesRow.Description = speechLoadFailed ? UiStrings.Get("UiVoiceSettingsUnavailable")
+            : lines.Count == 0 ? UiStrings.Get("UiNoCurrentVoices") : string.Join(Environment.NewLine, lines);
     }
 
-    private void AddModel(string label, string model)
+    private static string ModelLine(string label, string model, ref bool missing)
     {
         var path = model?.Trim() ?? "";
         var name = Path.GetFileNameWithoutExtension(path);
-        var status = LocalSpeechSettings.HasModelFiles(path) ? "" : $" · {UiStrings.Get("UiVoiceFilesMissing")}";
-        AddVoiceText($"{label} · {name}{status}");
+        if (LocalSpeechSettings.HasModelFiles(path))
+            return $"{label} · {name}";
+        missing = true;
+        return $"{label} · {name} · {UiStrings.Get("UiVoiceFilesMissing")}";
     }
-
-    private void AddVoiceText(string text) =>
-        CurrentVoices.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
 }

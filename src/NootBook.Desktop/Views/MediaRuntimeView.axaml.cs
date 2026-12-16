@@ -1,5 +1,4 @@
 using System.Globalization;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using NootBook.Desktop.Services;
@@ -40,20 +39,20 @@ public partial class MediaRuntimeView : UserControl
     /// <summary>The media tool displayed by this card.</summary>
     public MediaRuntimeKind Kind { get; set; }
 
+    // In a dialog the install button is the dialog's primary action; on the settings page it stays a plain button.
+    private bool InDialog { get; init; }
+    private IDisposable? statusText;
+
     internal static async Task<bool> EnsureAudioExtractionAsync(Window owner)
     {
         if (CanExtractAudio())
             return true;
 
-        var dialog = new Window { Title = UiStrings.Get("UiFfmpegToolTitle"), Width = 480, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var view = new MediaRuntimeView { Kind = MediaRuntimeKind.Ffmpeg, extractionDialog = dialog };
-        var cancel = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
+        var view = new MediaRuntimeView { Kind = MediaRuntimeKind.Ffmpeg };
+        var cancel = DialogShell.Cancel();
+        var dialog = DialogShell.Create(UiStrings.Get("UiFfmpegToolTitle"), view, [cancel]);
+        view.extractionDialog = dialog;
         cancel.Click += (_, _) => dialog.Close(false);
-        dialog.Content = new StackPanel
-        {
-            Margin = new Thickness(20), Spacing = 12, Children = { view, cancel }
-        };
         return await dialog.ShowDialog<bool>(owner);
     }
 
@@ -70,13 +69,9 @@ public partial class MediaRuntimeView : UserControl
 
     internal static Task ShowVideoSettingsAsync(Window owner, MpvRuntimeInstaller mpv)
     {
-        var view = new MediaRuntimeView(mpv) { Margin = new Thickness(20) };
-        var dialog = new Window { Title = UiStrings.Get("UiVideoStudySettings"), Width = 540, Height = 255,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var close = new Button { Content = UiStrings.Get("UiClose"), Margin = new Thickness(20, 0, 20, 16) };
+        var close = DialogShell.Cancel(UiStrings.Get("UiClose"));
+        var dialog = DialogShell.Create(UiStrings.Get("UiVideoStudySettings"), new MediaRuntimeView(mpv) { InDialog = true }, [close]);
         close.Click += (_, _) => dialog.Close();
-        DockPanel.SetDock(close, Dock.Bottom);
-        dialog.Content = new DockPanel { Children = { close, view } };
         return dialog.ShowDialog(owner);
     }
 
@@ -85,18 +80,18 @@ public partial class MediaRuntimeView : UserControl
     {
         base.OnLoaded(e);
         lifetime = new CancellationTokenSource();
-        ToolTitle.Text = UiStrings.Get(Kind switch
+        var title = Kind switch
         {
             MediaRuntimeKind.Piper => "UiPiperToolTitle",
             MediaRuntimeKind.Ffmpeg => "UiFfmpegToolTitle",
             _ => "UiMpvToolTitle"
-        });
-        Install.Content = UiStrings.Get(Kind switch
-        {
-            MediaRuntimeKind.Piper => "UiInstallPiper",
-            MediaRuntimeKind.Ffmpeg => "UiFfmpegInstall",
-            _ => "UiVideoInstallMpv"
-        });
+        };
+        ToolTitle.Bind(TextBlock.TextProperty, ToolTitle.GetResourceObservable(title));
+        Progress.Bind(Avalonia.Automation.AutomationProperties.NameProperty, Progress.GetResourceObservable(title));
+        Install.Classes.Set("accent", InDialog || extractionDialog is not null);
+        if (InDialog || extractionDialog is not null)
+            Row.BorderThickness = default;
+        ShowInstallLabel(retry: false);
         await RefreshAsync();
     }
 
@@ -105,7 +100,7 @@ public partial class MediaRuntimeView : UserControl
         if (lifetime is null || Progress.IsVisible)
             return;
         var token = lifetime.Token;
-        Status.Text = UiStrings.Get("UiMediaToolChecking");
+        ShowState("UiMediaToolChecking", "TertiaryTextBrush");
         Install.IsVisible = false;
         try
         {
@@ -127,7 +122,7 @@ public partial class MediaRuntimeView : UserControl
         {
             DesktopDiagnostics.Failure(UiStrings.Get("UiMediaToolCheckFailed"), exception);
             if (!token.IsCancellationRequested)
-                Status.Text = UiStrings.Get("UiMediaToolCheckFailed");
+                ShowState("UiMediaToolCheckFailed", "DangerBrush", error: true);
         }
     }
 
@@ -148,14 +143,13 @@ public partial class MediaRuntimeView : UserControl
         using var install = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         this.install = install;
         var token = install.Token;
-        Status.Text = UiStrings.Get(Kind switch
+        ShowState(Kind switch
         {
             MediaRuntimeKind.Piper => "UiPiperInstalling",
             MediaRuntimeKind.Ffmpeg => "UiFfmpegInstalling",
             _ => "UiVideoInstallingMpv"
-        });
+        }, "AccentBrush");
         Install.IsVisible = false;
-        CancelInstall.Content = UiStrings.Get("UiInstallCancel");
         CancelInstall.IsVisible = true;
         Progress.IsIndeterminate = true;
         Progress.IsVisible = true;
@@ -182,7 +176,8 @@ public partial class MediaRuntimeView : UserControl
         {
             if (lifetime?.IsCancellationRequested == false)
             {
-                Status.Text = UiStrings.Get("UiInstallCancelled");
+                ShowState("UiInstallCancelled", "WarnBrush");
+                ShowInstallLabel(retry: false);
                 Install.IsVisible = true;
             }
         }
@@ -195,7 +190,8 @@ public partial class MediaRuntimeView : UserControl
                 _ => "UiVideoMpvInstallFailed"
             });
             DesktopDiagnostics.Failure(failure, exception);
-            Status.Text = $"{failure} {FailureReason(exception)}";
+            ShowStateText($"{failure} {FailureReason(exception)}", "DangerBrush", error: true);
+            ShowInstallLabel(retry: true);
             Install.IsVisible = true;
         }
         finally
@@ -214,14 +210,14 @@ public partial class MediaRuntimeView : UserControl
             return;
         Progress.IsIndeterminate = progress.Fraction is null;
         Progress.Value = progress.Fraction ?? 0;
-        Status.Text = progress.Stage switch
+        ShowStateText(progress.Stage switch
         {
             RuntimeInstallStage.Downloading => string.Format(CultureInfo.CurrentCulture, UiStrings.Get("UiInstallDownloading"),
                 progress.Bytes / Megabyte, progress.TotalBytes / Megabyte, (progress.Fraction ?? 0) * 100),
             RuntimeInstallStage.Extracting => UiStrings.Get("UiInstallExtracting"),
             RuntimeInstallStage.InstallingPackages => UiStrings.Get("UiInstallPackages"),
             _ => UiStrings.Get("UiInstallVerifying")
-        };
+        }, "AccentBrush");
     }
 
     private static string FailureReason(Exception exception) => exception switch
@@ -235,9 +231,38 @@ public partial class MediaRuntimeView : UserControl
 
     private void SetStatus(bool available, bool supported)
     {
-        Status.Text = UiStrings.Get(available ? "UiMediaToolInstalled" :
+        ShowState(available ? "UiMediaToolInstalled" :
             !supported ? "UiMediaToolManual" :
-            extractionDialog is not null ? "UiFfmpegNeededForExtraction" : "UiMediaToolMissing");
+            extractionDialog is not null ? "UiFfmpegNeededForExtraction" : "UiMediaToolMissing",
+            available ? "OkBrush" : "WarnBrush");
+        ShowInstallLabel(retry: false);
         Install.IsVisible = !available && supported;
+    }
+
+    private void ShowInstallLabel(bool retry)
+    {
+        var key = retry ? "UiMediaToolRetry" : Kind switch
+        {
+            MediaRuntimeKind.Piper => "UiInstallPiper",
+            MediaRuntimeKind.Ffmpeg => "UiFfmpegInstall",
+            _ => "UiVideoInstallMpv"
+        };
+        Install.Bind(ContentProperty, Install.GetResourceObservable(key));
+    }
+
+    // Static states follow the UI language; progress and failure text is formatted once.
+    private void ShowState(string key, string dotBrush, bool error = false)
+    {
+        ShowStateText(null, dotBrush, error);
+        statusText = Status.Bind(TextBlock.TextProperty, Status.GetResourceObservable(key));
+    }
+
+    private void ShowStateText(string? text, string dotBrush, bool error = false)
+    {
+        statusText?.Dispose();
+        statusText = null;
+        Status.Text = text;
+        Dot.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, Dot.GetResourceObservable(dotBrush));
+        Status.Bind(TextBlock.ForegroundProperty, Status.GetResourceObservable(error ? "DangerBrush" : "SecondaryTextBrush"));
     }
 }
