@@ -139,16 +139,36 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
     [ObservableProperty]
     public partial string Summary { get; set; } = "";
 
+    /// <summary>Number of lines waiting for review.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingReview), nameof(PendingReviewLabel), nameof(PendingReviewFilterLabel))]
+    public partial int PendingReviewCount { get; private set; }
+
+    /// <summary>Whether any line waits for review.</summary>
+    public bool HasPendingReview => PendingReviewCount > 0;
+
+    /// <summary>Highlighted header text such as 「3 句待審閱」.</summary>
+    public string PendingReviewLabel => string.Format(UiStrings.Get("UiNotebookPendingReview"), PendingReviewCount);
+
+    /// <summary>Label of the 「待審閱 N」 filter toggle.</summary>
+    public string PendingReviewFilterLabel => string.Format(UiStrings.Get("UiSubtitlePendingToggle"), PendingReviewCount);
+
     /// <summary>Show only lines that need review.</summary>
     [ObservableProperty]
     public partial bool OnlyNeedsReview { get; set; }
+
+    /// <summary>Text that visible lines must contain in the original or the translation.</summary>
+    [ObservableProperty]
+    public partial string SubtitleSearch { get; set; } = "";
+
+    /// <summary>Whether a search or filter hides some lines.</summary>
+    public bool HasSubtitleFilter => OnlyNeedsReview || OnlyFavorites || !string.IsNullOrWhiteSpace(SubtitleSearch);
 
     /// <summary>Selected dialogue.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
-    [NotifyCanExecuteChangedFor(nameof(RequestDeleteCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmDeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplyAlignmentCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestSplitCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConfirmSplitCommand))]
@@ -186,8 +206,7 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
     [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(PlayLearningCardCommand))]
     [NotifyCanExecuteChangedFor(nameof(GoToLearningCardSourceCommand))]
-    [NotifyCanExecuteChangedFor(nameof(RequestDeleteCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmDeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplyAlignmentCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestSplitCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConfirmSplitCommand))]
@@ -197,19 +216,14 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
     [NotifyCanExecuteChangedFor(nameof(RedoCommand))]
     public partial bool IsBusy { get; set; }
 
-    /// <summary>True while the user is confirming deletion of the selected dialogue.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmDeleteCommand))]
-    [NotifyCanExecuteChangedFor(nameof(CancelDeleteCommand))]
-    public partial bool IsDeleteConfirmationVisible { get; set; }
-
     partial void OnOnlyNeedsReviewChanged(bool value) => ApplyFilter();
+
+    partial void OnSubtitleSearchChanged(string value) => ApplyFilter();
 
     partial void OnSelectedChanged(DialogueItemViewModel? value)
     {
         OnPropertyChanged(nameof(SelectedSourceTitle));
         ReadAloudCancelCommand.Execute(null);
-        IsDeleteConfirmationVisible = false;
         IsSplitVisible = false;
         IsMergeConfirmationVisible = false;
         EditStart = value is null ? "" : DialogueItemViewModel.FormatTime(value.Dialogue.Start);
@@ -253,29 +267,35 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
 
     private bool CanCancelRebuild => IsBusy && cancellation is not null;
 
-    private bool CanConfirmDelete => HasSelection && IsDeleteConfirmationVisible;
-
+    /// <summary>
+    /// Deletes the selected line right away (no confirmation) and offers 復原 in a toast. The undo only runs while the
+    /// deletion is still the latest edit of this notebook; <paramref name="canUndo"/> lets the view refuse it after the page
+    /// was left.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void RequestDelete()
+    private async Task DeleteAsync(Func<bool>? canUndo)
     {
-        IsSplitVisible = false;
-        IsMergeConfirmationVisible = false;
-        IsDeleteConfirmationVisible = true;
-    }
-
-    [RelayCommand(CanExecute = nameof(IsDeleteConfirmationVisible))]
-    private void CancelDelete() => IsDeleteConfirmationVisible = false;
-
-    [RelayCommand(CanExecute = nameof(CanConfirmDelete))]
-    private async Task ConfirmDeleteAsync()
-    {
-        if (!CanConfirmDelete || Selected is not { } item)
+        if (!HasSelection || Selected is not { } item)
         {
             return;
         }
 
-        await CommitEditAsync(n => n.RemoveDialogue(item.Dialogue.Id),
-            UiStrings.Get("UiEditLineDeleted"), UiStrings.Get("UiEditDeleteLineFailed"));
+        IsSplitVisible = false;
+        IsMergeConfirmationVisible = false;
+        var message = string.Format(UiStrings.Get("UiEditLineDeleted"), item.Number);
+        if (!await CommitEditAsync(n => n.RemoveDialogue(item.Dialogue.Id), message, UiStrings.Get("UiEditDeleteLineFailed")))
+        {
+            return;
+        }
+
+        var deleted = notebook;
+        ToastService.ShowUndo(message, async () =>
+        {
+            if (ReferenceEquals(notebook, deleted) && canUndo?.Invoke() != false && UndoCommand.CanExecute(null))
+                await UndoCommand.ExecuteAsync(null);
+            else
+                Message = UiStrings.Get("UiEditDeleteUndoUnavailable");
+        });
     }
 
     /// <summary>Saves the editor as a reviewed edit; stale analysis/audio is dropped by the domain rule.</summary>
@@ -466,7 +486,6 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
             return;
         }
 
-        IsDeleteConfirmationVisible = false;
         IsSplitVisible = false;
         IsMergeConfirmationVisible = false;
         cancellation = new CancellationTokenSource();
@@ -710,21 +729,25 @@ public partial class NotebookViewModel : ViewModelBase, ISpeechPlaybackModel
     {
         var selectedId = Selected?.Dialogue.Id;
         VisibleDialogues.Clear();
+        var search = SubtitleSearch.Trim();
         foreach (var item in all.Where(d => (!OnlyNeedsReview || d.RequiresReview) &&
-            (!OnlyFavorites || notes.GetValueOrDefault(d.Dialogue.Id)?.IsPinned == true)))
+            (!OnlyFavorites || notes.GetValueOrDefault(d.Dialogue.Id)?.IsPinned == true) &&
+            (search.Length == 0 || d.Dialogue.OriginalText.Contains(search, StringComparison.CurrentCultureIgnoreCase) ||
+             d.Dialogue.Translation?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true)))
         {
             VisibleDialogues.Add(item);
         }
 
         Selected = VisibleDialogues.FirstOrDefault(d => d.Dialogue.Id == selectedId);
+        OnPropertyChanged(nameof(HasSubtitleFilter));
     }
 
     private void UpdateSummary(Notebook? notebook = null)
     {
         notebook ??= this.notebook;
         var languages = $"{notebook.SourceLanguage} → {notebook.TargetLanguage}";
-        Summary = string.Format(UiStrings.Get("UiNotebookSummary"), languages, all.Count,
-            all.Count(d => d.RequiresReview), all.Count(d => d.HasAudio));
+        Summary = string.Format(UiStrings.Get("UiNotebookSummary"), languages, all.Count, all.Count(d => d.HasAudio));
+        PendingReviewCount = all.Count(d => d.RequiresReview);
     }
 
     private static TimeSpan ParseTime(string value) =>

@@ -24,22 +24,19 @@ internal static class NotebookSourceAudioDialog
         AutomationProperties.SetName(padding, UiStrings.Get("UiAudioPadding"));
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        var preview = new Button { Content = UiStrings.Get("UiAudioPreview") };
-        var apply = new Button { Content = UiStrings.Get("UiNotebookEditorRecutAudio"), Classes = { "accent" }, IsEnabled = false };
-        var close = new Button { Content = UiStrings.Get("UiCancel"), IsCancel = true };
-        var panel = new StackPanel { Margin = new Thickness(22), Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = Path.GetFileName(path), Classes = { "sectionHeading" }, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioPadding") });
+        var preview = new Button { Content = UiStrings.Get("UiAudioPreview"), HorizontalAlignment = HorizontalAlignment.Left };
+        var apply = DialogShell.Primary(UiStrings.Get("UiNotebookEditorRecutAudio"));
+        apply.IsEnabled = false;
+        var close = DialogShell.Cancel();
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = Path.GetFileName(path), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioPadding"), Classes = { "fieldLabel" } });
         panel.Children.Add(padding);
-        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioPaddingHelp"), Classes = { "pageDescription" } });
+        panel.Children.Add(new TextBlock { Text = UiStrings.Get("UiAudioPaddingHelp"), Classes = { "caption" }, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(preview);
         panel.Children.Add(status);
-        panel.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { preview, apply, close } });
-        var dialog = new Window
-        {
-            Title = UiStrings.Get("UiNotebookEditorRecutAudio"), Width = 500, MaxHeight = 450,
-            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = panel },
-        };
+        var dialog = DialogShell.Create(UiStrings.Get("UiNotebookEditorRecutAudio"), panel, [close, apply]);
         SourceAudioPreview? draft = null;
         var busy = false;
         using var lifetime = new CancellationTokenSource();

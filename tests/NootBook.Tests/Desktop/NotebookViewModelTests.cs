@@ -340,21 +340,19 @@ public sealed class NotebookViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task ConfirmDeleteCommand_SelectedLine_RemainsDeletedAfterReopenAndRepeatedRebuild()
+    public async Task DeleteCommand_SelectedLine_RemainsDeletedAfterReopenAndRepeatedRebuild()
     {
         var (viewModel, repository, work) = await OpenAsync();
         viewModel.Selected = viewModel.VisibleDialogues[0];
         var deletedId = viewModel.Selected.Dialogue.Id;
         var remainingId = viewModel.VisibleDialogues[1].Dialogue.Id;
 
-        viewModel.RequestDeleteCommand.Execute(null);
-        await viewModel.ConfirmDeleteCommand.ExecuteAsync(null);
+        await viewModel.DeleteCommand.ExecuteAsync(null);
 
         var remaining = Assert.Single(viewModel.VisibleDialogues);
         Assert.Equal(remainingId, remaining.Dialogue.Id);
         Assert.Equal(1, remaining.Number);
         Assert.Same(remaining, viewModel.Selected);
-        Assert.False(viewModel.IsDeleteConfirmationVisible);
         var reopened = (await repository.LoadAsync(work))!;
         Assert.Single(reopened.Dialogues);
         Assert.Contains(deletedId, reopened.DeletedDialogueIds);
@@ -369,35 +367,17 @@ public sealed class NotebookViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task CancelDeleteCommand_PendingDeletion_KeepsDialogue()
-    {
-        var (viewModel, repository, work) = await OpenAsync();
-        viewModel.Selected = viewModel.VisibleDialogues[0];
-
-        Assert.False(viewModel.ConfirmDeleteCommand.CanExecute(null));
-        viewModel.RequestDeleteCommand.Execute(null);
-        Assert.True(viewModel.IsDeleteConfirmationVisible);
-        viewModel.CancelDeleteCommand.Execute(null);
-        await viewModel.ConfirmDeleteCommand.ExecuteAsync(null);
-
-        Assert.False(viewModel.IsDeleteConfirmationVisible);
-        Assert.Equal(2, viewModel.VisibleDialogues.Count);
-        Assert.Empty((await repository.LoadAsync(work))!.DeletedDialogueIds);
-    }
-
-    [Fact]
-    public async Task ConfirmDeleteCommand_AllLinesDeleted_RebuildsEmptyNotebook()
+    public async Task DeleteCommand_AllLinesDeleted_RebuildsEmptyNotebook()
     {
         var (viewModel, repository, work) = await OpenAsync();
         viewModel.Selected = viewModel.VisibleDialogues[0];
         for (var i = 0; i < 2; i++)
         {
-            viewModel.RequestDeleteCommand.Execute(null);
-            await viewModel.ConfirmDeleteCommand.ExecuteAsync(null);
+            await viewModel.DeleteCommand.ExecuteAsync(null);
         }
 
         Assert.Null(viewModel.Selected);
-        Assert.False(viewModel.RequestDeleteCommand.CanExecute(null));
+        Assert.False(viewModel.DeleteCommand.CanExecute(null));
         await viewModel.UndoCommand.ExecuteAsync(null);
         Assert.Single(viewModel.VisibleDialogues);
         await viewModel.RedoCommand.ExecuteAsync(null);
@@ -412,15 +392,14 @@ public sealed class NotebookViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task ConfirmDeleteCommand_WorkDirectoryLocked_ShowsErrorAndKeepsDialogue()
+    public async Task DeleteCommand_WorkDirectoryLocked_ShowsErrorAndKeepsDialogue()
     {
         var (viewModel, repository, work) = await OpenAsync();
         viewModel.Selected = viewModel.VisibleDialogues[0];
         using var workLock = new FileStream(
             Path.Combine(work, WorkDirectoryLayout.Lock), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        viewModel.RequestDeleteCommand.Execute(null);
 
-        await viewModel.ConfirmDeleteCommand.ExecuteAsync(null);
+        await viewModel.DeleteCommand.ExecuteAsync(null);
 
         Assert.StartsWith("無法刪除", viewModel.Message);
         Assert.False(viewModel.IsBusy);
@@ -429,17 +408,20 @@ public sealed class NotebookViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task RequestDeleteCommand_SelectionChangedOrBusy_RequiresFreshConfirmation()
+    public async Task DeleteCommand_DeletesWithoutConfirmationAndUndoRestores()
     {
-        var (viewModel, _, _) = await OpenAsync();
+        var (viewModel, repository, work) = await OpenAsync();
         viewModel.Selected = viewModel.VisibleDialogues[0];
-        viewModel.RequestDeleteCommand.Execute(null);
-        viewModel.Selected = viewModel.VisibleDialogues[1];
 
-        Assert.False(viewModel.IsDeleteConfirmationVisible);
-        Assert.False(viewModel.ConfirmDeleteCommand.CanExecute(null));
+        await viewModel.DeleteCommand.ExecuteAsync(null);
+
+        Assert.Single(viewModel.VisibleDialogues);
+        Assert.Single((await repository.LoadAsync(work))!.Dialogues);
+        await viewModel.UndoCommand.ExecuteAsync(null);
+        Assert.Equal(2, viewModel.VisibleDialogues.Count);
+        Assert.Equal(2, (await repository.LoadAsync(work))!.Dialogues.Count);
         viewModel.IsBusy = true;
-        Assert.False(viewModel.RequestDeleteCommand.CanExecute(null));
+        Assert.False(viewModel.DeleteCommand.CanExecute(null));
         Assert.False(viewModel.SaveCommand.CanExecute(null));
     }
 

@@ -1,5 +1,5 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using NootBook.Application.Notebooks.BuildNotebook;
@@ -27,9 +27,11 @@ public partial class NotebookView
             return null;
         var profiles = await analysis.ListProfilesAsync(cancellationToken);
         var choices = new AiModelPicker(profiles);
-        var estimate = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 26 };
-        var confirm = new Button { Content = UiStrings.Get("UiAnalysisConfirmStart"), IsEnabled = false, IsDefault = true, Classes = { "accent" } };
-        var cancel = new Button { Content = UiStrings.Get("UiAnalysisConfirmCancel"), IsCancel = true };
+        var estimate = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 22, Classes = { "tabular" } };
+        AutomationProperties.SetLiveSetting(estimate, AutomationLiveSetting.Polite);
+        var confirm = DialogShell.Primary(UiStrings.Get("UiAnalysisConfirmStart"));
+        confirm.IsEnabled = false;
+        var cancel = DialogShell.Cancel(UiStrings.Get("UiAnalysisConfirmCancel"));
         var initialKinds = request.CardKinds?.Split(',');
         CheckBox Kind(string key, string kind) => new() { Content = UiStrings.Get(key), IsChecked = initialKinds is null || initialKinds.Contains(kind) };
         var words = Kind("UiWord", "word");
@@ -40,30 +42,18 @@ public partial class NotebookView
         kinds.Children.Add(phrases);
         kinds.Children.Add(sentences);
         var typeGroup = new StackPanel { Spacing = 8 };
-        typeGroup.Children.Add(new TextBlock { Text = UiStrings.Get("UiAiTypes"), FontWeight = FontWeight.SemiBold });
+        typeGroup.Children.Add(new TextBlock { Text = UiStrings.Get("UiAiTypes"), Classes = { "fieldLabel" } });
         typeGroup.Children.Add(kinds);
         var usageGroup = new StackPanel { Spacing = 8 };
-        usageGroup.Children.Add(new TextBlock { Text = UiStrings.Get("UiAnalysisUsage"), FontWeight = FontWeight.SemiBold });
+        usageGroup.Children.Add(new TextBlock { Text = UiStrings.Get("UiAnalysisUsage"), Classes = { "fieldLabel" } });
         usageGroup.Children.Add(estimate);
-        var help = new TextBlock { Text = UiStrings.Get("UiAnalysisEstimateHelp"), TextWrapping = TextWrapping.Wrap,
-            FontSize = 13, LineHeight = 21 };
-        help.Bind(TextBlock.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SecondaryTextBrush"));
+        var help = new TextBlock { Text = UiStrings.Get("UiAnalysisEstimateHelp"), TextWrapping = TextWrapping.Wrap, Classes = { "caption" } };
         usageGroup.Children.Add(help);
         var content = new StackPanel { Spacing = 24 };
         content.Children.Add(choices);
         content.Children.Add(typeGroup);
         content.Children.Add(usageGroup);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Avalonia.Thickness(0, 24, 0, 0) };
-        actions.Children.Add(confirm);
-        actions.Children.Add(cancel);
-        var panel = new DockPanel { Margin = new Avalonia.Thickness(24) };
-        DockPanel.SetDock(actions, Dock.Bottom);
-        panel.Children.Add(actions);
-        panel.Children.Add(new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
-        var dialog = new Window { Title = UiStrings.Get("UiAnalysisConfirmTitle"), Width = 520, MinWidth = 440, MinHeight = 320,
-            MaxHeight = 640, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+        var dialog = DialogShell.Create(UiStrings.Get("UiAnalysisConfirmTitle"), content, [cancel, confirm]);
         ConfirmedAnalysis? pending = null;
         var version = 0;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
