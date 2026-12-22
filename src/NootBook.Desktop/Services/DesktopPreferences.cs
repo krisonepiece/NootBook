@@ -112,7 +112,8 @@ internal static class UiStrings
     internal static string DownloadFailureReason(Exception exception) => exception switch
     {
         UiException => ErrorDetail(exception),
-        TimeoutException => Get("UiInstallReasonStalled"),
+        // HttpClient reports its own time limit as a cancellation.
+        TimeoutException or OperationCanceledException { InnerException: TimeoutException } => Get("UiInstallReasonStalled"),
         HttpRequestException => Get("UiInstallReasonNetwork"),
         InvalidDataException => Get("UiInstallReasonVerification"),
         UnauthorizedAccessException or IOException => Get("UiInstallReasonFileAccess"),

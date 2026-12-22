@@ -157,7 +157,7 @@ internal static class PiperVoiceSettings
             UpdateActions();
             try { await action(); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException exception) when (exception.InnerException is not TimeoutException)
             {
                 status.Text = UiStrings.Get("UiVoiceDownloadCancelled");
                 cancelled = true;

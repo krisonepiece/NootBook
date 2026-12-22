@@ -49,6 +49,8 @@ public sealed class VoiceInstallTests : IAsyncDisposable
     public void DownloadFailuresAreExplainedInTheInterfaceLanguage()
     {
         Assert.Equal(UiStrings.Get("UiInstallReasonStalled"), UiStrings.DownloadFailureReason(new TimeoutException()));
+        Assert.Equal(UiStrings.Get("UiInstallReasonStalled"),
+            UiStrings.DownloadFailureReason(new TaskCanceledException("timed out", new TimeoutException())));
         Assert.Equal(UiStrings.Get("UiInstallReasonNetwork"), UiStrings.DownloadFailureReason(new HttpRequestException()));
         Assert.Equal(UiStrings.Get("UiInstallReasonVerification"), UiStrings.DownloadFailureReason(new InvalidDataException()));
         Assert.Equal(UiStrings.Get("UiInstallReasonFileAccess"), UiStrings.DownloadFailureReason(new IOException()));
