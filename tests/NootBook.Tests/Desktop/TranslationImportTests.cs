@@ -218,11 +218,7 @@ public sealed class TranslationImportTests : IDisposable
             AlignmentStatus = translation is null ? AlignmentStatus.SourceOnly : status,
         };
 
-    public void Dispose()
-    {
-        if (Directory.Exists(root))
-            Directory.Delete(root, recursive: true);
-    }
+    public void Dispose() => TestDirectory.Delete(root);
 
     private sealed class SilentPlayer : IAudioPlayer
     {

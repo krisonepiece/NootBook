@@ -167,5 +167,5 @@ public sealed class LibraryOrganizationTests : IDisposable
         }
     }
 
-    public void Dispose() => root.Delete(recursive: true);
+    public void Dispose() => TestDirectory.Delete(root.FullName);
 }

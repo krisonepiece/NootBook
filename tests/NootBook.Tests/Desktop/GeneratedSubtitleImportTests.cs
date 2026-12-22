@@ -96,9 +96,5 @@ public sealed class GeneratedSubtitleImportTests : IDisposable
     private BuildNotebookHandler CreateHandler() =>
         new(new SrtSubtitleParser(), null, store, repository, new NeverProbe(), new NeverExtractor());
 
-    public void Dispose()
-    {
-        if (Directory.Exists(directory))
-            Directory.Delete(directory, recursive: true);
-    }
+    public void Dispose() => TestDirectory.Delete(directory);
 }

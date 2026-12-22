@@ -374,11 +374,5 @@ public sealed class AnalysisSettingsViewModelTests : IDisposable
     private static BuildNotebookHandler Handler(IAiSubtitleAnalyzer? analyzer) =>
         new(new SrtSubtitleParser(), analyzer, new JsonWorkStore(), new SqliteNotebookRepository(), new NeverProbe(), new NeverExtractor());
 
-    public void Dispose()
-    {
-        if (Directory.Exists(root))
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => TestDirectory.Delete(root);
 }

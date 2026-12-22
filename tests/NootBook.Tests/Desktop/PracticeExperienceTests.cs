@@ -5,6 +5,7 @@ using NootBook.Desktop.ViewModels;
 using NootBook.Domain.Notebooks;
 using NootBook.Infrastructure.Persistence;
 using NootBook.Package.Sqlite;
+using NootBook.Tests.Fakes;
 
 namespace NootBook.Tests.Desktop;
 
@@ -215,8 +216,5 @@ public sealed class PracticeExperienceTests : IDisposable
         return model;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-    }
+    public void Dispose() => TestDirectory.Delete(root);
 }
