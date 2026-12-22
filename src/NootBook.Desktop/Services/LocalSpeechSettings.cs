@@ -71,7 +71,7 @@ internal sealed class LocalSpeechSettings : ITtsService
     internal async Task SelectVoiceAsync(string language, string model, CancellationToken token)
     {
         if (!HasModelFiles(model))
-            throw new FileNotFoundException("The selected Piper voice was not found.");
+            throw new UiException("UiSpeechModelFilesMissing");
 
         var settings = await LoadAsync(token);
         var voices = new Dictionary<string, string>(settings.Voices ?? [], StringComparer.OrdinalIgnoreCase) { [language] = model };
@@ -99,6 +99,8 @@ internal sealed class LocalSpeechSettings : ITtsService
     {
         await CacheGate.WaitAsync(token);
         try { return await CreateEngine(settings).SynthesizeAsync(text, language, speed, token); }
+        // The voice files were just checked, so the missing file is Piper itself.
+        catch (FileNotFoundException exception) { throw new UiException("UiPiperMissing", inner: exception); }
         finally { CacheGate.Release(); }
     }
 
@@ -106,14 +108,14 @@ internal sealed class LocalSpeechSettings : ITtsService
         string.Equals(Path.GetExtension(model), ".onnx", StringComparison.OrdinalIgnoreCase) &&
         File.Exists(model) && File.Exists(model + ".json");
 
-    private static PiperTtsService CreateEngine(SpeechSettings settings)
+    internal static PiperTtsService CreateEngine(SpeechSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.Model))
-            throw new InvalidOperationException("Download a Piper voice for the study language in speech settings.");
+            throw new UiException("UiSpeechVoiceMissing");
 
         var model = Path.GetFullPath(settings.Model.Trim());
         if (!HasModelFiles(model))
-            throw new FileNotFoundException("Select an .onnx voice model with the matching .onnx.json configuration in the same folder.");
+            throw new UiException("UiSpeechModelFilesMissing");
 
         var engine = FindPiper(settings);
         return new PiperTtsService(engine?.Path ?? "piper", model, CachePath, usePythonModule: engine?.Python == true);

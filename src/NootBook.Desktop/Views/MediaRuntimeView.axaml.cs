@@ -190,7 +190,7 @@ public partial class MediaRuntimeView : UserControl
                 _ => "UiVideoMpvInstallFailed"
             });
             DesktopDiagnostics.Failure(failure, exception);
-            ShowStateText($"{failure} {FailureReason(exception)}", "DangerBrush", error: true);
+            ShowStateText($"{failure} {UiStrings.DownloadFailureReason(exception)}", "DangerBrush", error: true);
             ShowInstallLabel(retry: true);
             Install.IsVisible = true;
         }
@@ -219,15 +219,6 @@ public partial class MediaRuntimeView : UserControl
             _ => UiStrings.Get("UiInstallVerifying")
         }, "AccentBrush");
     }
-
-    private static string FailureReason(Exception exception) => exception switch
-    {
-        TimeoutException => UiStrings.Get("UiInstallReasonStalled"),
-        HttpRequestException => UiStrings.Get("UiInstallReasonNetwork"),
-        InvalidDataException => UiStrings.Get("UiInstallReasonVerification"),
-        UnauthorizedAccessException or IOException => UiStrings.Get("UiInstallReasonFileAccess"),
-        _ => string.Format(CultureInfo.CurrentCulture, UiStrings.Get("UiInstallReasonOther"), UiStrings.ErrorDetail(exception))
-    };
 
     private void SetStatus(bool available, bool supported)
     {

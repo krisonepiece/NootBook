@@ -108,6 +108,17 @@ internal static class UiStrings
     internal static string ErrorDetail(Exception exception) =>
         exception is UiException localized ? localized.LocalizedMessage : exception.Message;
 
+    /// <summary>Explains why downloading or installing a tool, model or voice failed.</summary>
+    internal static string DownloadFailureReason(Exception exception) => exception switch
+    {
+        UiException => ErrorDetail(exception),
+        TimeoutException => Get("UiInstallReasonStalled"),
+        HttpRequestException => Get("UiInstallReasonNetwork"),
+        InvalidDataException => Get("UiInstallReasonVerification"),
+        UnauthorizedAccessException or IOException => Get("UiInstallReasonFileAccess"),
+        _ => string.Format(CultureInfo.CurrentCulture, Get("UiInstallReasonOther"), ErrorDetail(exception))
+    };
+
     private static Dictionary<string, string> Load(string language)
     {
         using var stream = typeof(UiStrings).Assembly.GetManifestResourceStream($"NootBook.Desktop.Localization.{language}.json")

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using NootBook.Application.Common;
+using NootBook.Infrastructure.Media;
 
 namespace NootBook.Desktop.Services;
 
@@ -42,7 +43,9 @@ internal static class PiperVoiceCatalog
         return voices.OrderBy(voice => voice.Id, StringComparer.Ordinal).ToArray();
     }
 
-    internal static string ModelFile(string id) => Path.Combine(Root, id, id + ".onnx");
+    internal static string ModelFile(string id) => ModelFile(Root, id);
+
+    private static string ModelFile(string root, string id) => Path.Combine(root, id, id + ".onnx");
 
     internal static string[] ListDownloaded() => Directory.Exists(Root)
         ? Directory.EnumerateDirectories(Root)
@@ -52,65 +55,45 @@ internal static class PiperVoiceCatalog
             .ToArray()
         : [];
 
-    internal static async Task<string> InstallAsync(PiperVoice voice, IProgress<double> progress, CancellationToken token)
+    internal static async Task<string> InstallAsync(PiperVoice voice, IProgress<double>? progress, CancellationToken token,
+        string? root = null, TimeSpan? stallTimeout = null)
     {
-        Directory.CreateDirectory(Root);
-        var model = ModelFile(voice.Id);
+        root ??= Root;
+        Directory.CreateDirectory(root);
+        var model = ModelFile(root, voice.Id);
         var target = Path.GetDirectoryName(model)!;
         if (LocalSpeechSettings.HasModelFiles(model))
             return model;
 
-        var staging = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
+        using var staging = new RuntimeStaging(root);
+        var stagedModel = Path.Combine(staging.Path, voice.Id + ".onnx");
+        await DownloadAsync(voice.ModelPath, stagedModel, voice.ModelBytes, voice.ModelHash, progress, stallTimeout, token);
+        await DownloadAsync(voice.ConfigPath, stagedModel + ".json", voice.ConfigBytes, voice.ConfigHash, null, stallTimeout, token);
+        token.ThrowIfCancellationRequested();
         try
         {
-            var stagedModel = Path.Combine(staging, voice.Id + ".onnx");
-            await DownloadAsync(voice.ModelPath, stagedModel, voice.ModelBytes, voice.ModelHash, progress, token);
-            await DownloadAsync(voice.ConfigPath, stagedModel + ".json", voice.ConfigBytes, voice.ConfigHash, null, token);
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                Directory.Move(staging, target);
-            }
-            catch (IOException) when (Directory.Exists(target))
-            {
-                // An incomplete installation can leave a directory with only one file.
-                if (!LocalSpeechSettings.HasModelFiles(model))
-                {
-                    File.Move(stagedModel, model, overwrite: true);
-                    File.Move(stagedModel + ".json", model + ".json", overwrite: true);
-                }
-            }
-            return model;
+            Directory.Move(staging.Path, target);
         }
-        finally
+        catch (IOException) when (Directory.Exists(target))
         {
-            if (Directory.Exists(staging))
-                Directory.Delete(staging, recursive: true);
+            // An incomplete installation can leave a directory with only one file.
+            if (!LocalSpeechSettings.HasModelFiles(model))
+            {
+                File.Move(stagedModel, model, overwrite: true);
+                File.Move(stagedModel + ".json", model + ".json", overwrite: true);
+            }
         }
+        return model;
     }
 
-    private static async Task DownloadAsync(string remote, string local, long size, string hash, IProgress<double>? progress, CancellationToken token)
+    // The catalog publishes MD5 hashes only.
+    private static Task DownloadAsync(string remote, string local, long size, string hash, IProgress<double>? progress,
+        TimeSpan? stallTimeout, CancellationToken token)
     {
         if (size is <= 0 or > 500 * 1024 * 1024 || hash.Length != 32)
             throw new InvalidDataException("The voice package has invalid size or checksum information.");
-        using var response = await Client.GetAsync(new Uri(BaseUri, remote), HttpCompletionOption.ResponseHeadersRead, token);
-        response.EnsureSuccessStatusCode();
-        await using var input = await response.Content.ReadAsStreamAsync(token);
-        await using var output = File.Create(local);
-        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-        var buffer = new byte[65536];
-        long total = 0;
-        int count;
-        while ((count = await input.ReadAsync(buffer, token)) > 0)
-        {
-            if ((total += count) > size)
-                throw new InvalidDataException("The voice package exceeds the size listed in the catalog.");
-            digest.AppendData(buffer, 0, count);
-            await output.WriteAsync(buffer.AsMemory(0, count), token);
-            progress?.Report(100d * total / size);
-        }
-        if (total != size || !Convert.ToHexString(digest.GetHashAndReset()).Equals(hash, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The voice package download is incomplete. Try again.");
+        return MediaArchiveDownload.DownloadAsync(new Uri(BaseUri, remote).AbsoluteUri, local, size, hash,
+            progress is null ? null : new InlineProgress<long>(bytes => progress.Report(100d * bytes / size)), token,
+            algorithm: HashAlgorithmName.MD5, stallTimeout: stallTimeout);
     }
 }
