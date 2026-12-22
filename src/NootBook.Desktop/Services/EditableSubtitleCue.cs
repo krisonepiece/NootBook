@@ -20,6 +20,9 @@ internal sealed partial class EditableSubtitleCue(SubtitleCue cue) : ObservableO
 
     public string Range => $"#{cue.Sequence}  {Start} – {End}";
 
+    // List items use this as their accessible name.
+    public override string ToString() => $"{Range} {Text}";
+
     internal string? ToSrt(int sequence)
     {
         if (!TryReadTime(Start, out var start) || !TryReadTime(End, out var end) ||

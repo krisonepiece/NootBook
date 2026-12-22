@@ -48,6 +48,17 @@
                 <TextBlock Classes="fieldLabel" Text="{DynamicResource UiAiProfiles}" />
                 <ListBox Classes="profileCards" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
                          IsVisible="{Binding Profiles.Count}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="{DynamicResource UiAiProfiles}">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem" x:DataType="analysis:AiProfile">
+                            <Setter Property="AutomationProperties.Name">
+                                <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                                    <Binding Path="Name" />
+                                    <Binding Path="Provider" />
+                                    <Binding Path="Model" />
+                                </MultiBinding>
+                            </Setter>
+                        </Style>
+                    </ListBox.Styles>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="analysis:AiProfile">
                             <StackPanel Spacing="2">

@@ -25,6 +25,10 @@ public partial class NotebookView : UserControl
     public static IValueConverter SavedCardLevelLabel { get; } = new FuncValueConverter<string, string>(
         level => NotebookViewModel.SavedCardLevel(level) ?? UiStrings.Get("UiUnratedLevel"));
 
+    /// <summary>Accessible name of a saved study card: its text and meaning.</summary>
+    public static IValueConverter SavedCardName { get; } = new FuncValueConverter<PinCard, string?>(
+        card => string.IsNullOrWhiteSpace(card?.Meaning) ? card?.Text : $"{card.Text} · {card.Meaning}");
+
     /// <summary>Displays part of speech for word cards only.</summary>
     public static IValueConverter SavedCardPartOfSpeech { get; } = new FuncValueConverter<PinCard, string?>(
         card => card?.Kind == "word" ? card.Vocabulary?.PartOfSpeech?.Trim() : null);

@@ -454,10 +454,10 @@
                                         <TextBlock Text="{Binding PracticeHintLabel}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Classes="accent" Content="{DynamicResource UiPracticeReveal}" Command="{Binding RevealPracticeAnswerCommand}"
+                                <Button x:Name="RevealButton" Classes="accent" Content="{DynamicResource UiPracticeReveal}" Command="{Binding RevealPracticeAnswerCommand}"
                                         ToolTip.Tip="{DynamicResource UiPracticeRevealTip}" IsVisible="{Binding !PracticeAnswerShown}" />
                                 <!-- Quick flips have no rating, so they keep an explicit next button. -->
-                                <Button Classes="accent" Content="{Binding PracticeAdvanceLabel}" Command="{Binding NextPracticeCommand}"
+                                <Button x:Name="NextButton" Classes="accent" Content="{Binding PracticeAdvanceLabel}" Command="{Binding NextPracticeCommand}"
                                         IsVisible="{Binding ShowPracticeNextButton}" IsEnabled="{Binding CanAdvancePractice}" />
                             </StackPanel>
                         </Grid>

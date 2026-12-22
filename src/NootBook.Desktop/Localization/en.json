@@ -1169,6 +1169,8 @@
     "UiTodayReviewStale": "The scheduled review changed or was paused. Choose “Finish as free practice” to keep learning without changing its schedule.",
     "UiPracticePause": "Save and pause",
     "UiPracticePaused": "Saved. You can continue this round next time.",
+    "UiPracticeCardsChanged": "Cards edited since you started: {0}. They are asked with the new content.",
+    "UiPracticeCardsSkipped": "Cards skipped because they were deleted or can no longer be asked: {0}. Your earlier answers are kept.",
     "UiPracticeViewed": "Viewed only",
     "UiRatingAgain": "Again · could not recall",
     "UiRatingHard": "Hard · needed a hint",

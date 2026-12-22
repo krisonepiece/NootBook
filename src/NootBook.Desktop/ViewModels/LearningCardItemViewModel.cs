@@ -35,4 +35,8 @@ public sealed class LearningCardItemViewModel(LearningCard card, Dialogue[] sour
 
     /// <summary>Whether the card includes a sentence pattern.</summary>
     public bool HasPattern => card.Pattern is not null;
+
+    // List items use this as their accessible name.
+    /// <inheritdoc />
+    public override string ToString() => $"{card.Quote} · {card.Meaning}";
 }
