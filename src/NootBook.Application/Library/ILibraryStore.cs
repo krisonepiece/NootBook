@@ -32,7 +32,7 @@ public sealed record LibraryEntry(
     public DateTimeOffset? SupersededAt { get; init; }
 
     /// <summary>
-    /// The cards this version contained when a package update installed it, null when no update did. If one of them is
+    /// The cards this version contained when it was installed from a package, null otherwise. If one of them is
     /// missing today, the user deleted it, so an older version kept on the shelf must not bring it back.
     /// </summary>
     public IReadOnlyList<Guid>? InstalledCardIds { get; init; }

@@ -149,7 +149,7 @@ public partial class MainWindowViewModel
             : label;
     }
 
-    private static string ShelfTitle(LibraryEntry entry) => entry.SupersededAt is null ? entry.Title : PreviousVersionTitle(entry.Title);
+    internal static string ShelfTitle(LibraryEntry entry) => entry.SupersededAt is null ? entry.Title : PreviousVersionTitle(entry.Title);
 
     private static string PreviousVersionTitle(string title) => string.Format(UiStrings.Get("UiPreviousVersionTitle"), title);
 

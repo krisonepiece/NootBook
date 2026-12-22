@@ -455,7 +455,7 @@ public partial class StudyLibraryViewModel
                          .ThenByDescending(entry => entry.SupersededAt))
             {
                 if (wanted.Any(card => card.NotebookId == entry.NotebookId) && !await CanReadAsync(entry))
-                    return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), entry.Title));
+                    return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), MainWindowViewModel.ShelfTitle(entry)));
                 wanted.ExceptWith((entry.InstalledCardIds ?? []).Select(id => (entry.NotebookId, id)));
             }
         }

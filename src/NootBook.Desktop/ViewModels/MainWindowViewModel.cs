@@ -247,6 +247,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
 
             try
             {
+                await services.Library.UpsertAsync(InstalledEntry(pack, directory));
                 await OpenAsync(directory);
                 await ApplyPackageCoverAsync(pack, directory);
             }
@@ -263,6 +264,12 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         }
     });
 
+    private static LibraryEntry InstalledEntry(StagedPinPack pack, string directory) =>
+        LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow) with
+        {
+            InstalledCardIds = NotebookUpdateLosses.CardIds(pack.Notebook).ToArray(),
+        };
+
     private async Task UpdateShelfEntryAsync(StagedPinPack pack, string replace)
     {
         var page = CurrentPage;
@@ -275,10 +282,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         var replaced = false;
         try
         {
-            await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow) with
-            {
-                InstalledCardIds = NotebookUpdateLosses.CardIds(pack.Notebook).ToArray(),
-            }, keepPrevious);
+            await services.Library.ReplaceAsync(replace, InstalledEntry(pack, directory), keepPrevious);
             replaced = true;
             await OpenAsync(directory, register: false);
             await ApplyPackageCoverAsync(pack, directory);

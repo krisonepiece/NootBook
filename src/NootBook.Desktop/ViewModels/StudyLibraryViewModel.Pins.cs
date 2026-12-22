@@ -176,7 +176,7 @@ public partial class StudyLibraryViewModel
         }
         catch (Exception exception)
         {
-            Status = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.ErrorDetail(exception));
+            Status = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.LearningErrorDetail(exception));
             DesktopDiagnostics.Failure(Status, exception);
         }
     }

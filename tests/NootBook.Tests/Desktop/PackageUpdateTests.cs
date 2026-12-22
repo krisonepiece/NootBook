@@ -104,6 +104,20 @@ public sealed class PackageUpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportingACopyBesideAKeptVersion_HonoursDeletedCards()
+    {
+        await AddToShelfAsync(original with { Revision = 7 });
+        await UpdateAsync(original);
+        await library.RemoveAsync(Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is null).Directory);
+        await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 8 }));
+        await shell.ConfirmPackageCommand.ExecuteAsync(null);
+        Assert.Equal(["set sail"], await CardsAsync());
+
+        await DeleteCardsAsync();
+        Assert.Empty(await CardsAsync());
+    }
+
+    [Fact]
     public async Task DeletionsSurviveAnUpdateThatKeepsNoVersion()
     {
         var extra = new PinCard(Guid.NewGuid(), "my own card");
@@ -150,7 +164,7 @@ public sealed class PackageUpdateTests : IDisposable
         var resumed = await PracticeAsync();
         await resumed.ResumePracticeCommand.ExecuteAsync(null);
         Assert.Null(resumed.Session);
-        Assert.Equal(string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), "Second"), resumed.Status);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), "舊版：Second"), resumed.Status);
 
         // The current version was installed with this card, so the version out of reach has no say about it.
         Directory.Move(second.Directory + "-away", second.Directory);
