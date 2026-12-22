@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NootBook.Application.Analysis;
 using NootBook.Domain.Dialogues;
 using NootBook.Domain.Notebooks;
 
@@ -19,9 +20,6 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
 {
     /// <summary>Lines with a private note, pin or practice mark whose ID the other copy does not have, so the record would match no line.</summary>
     public IReadOnlyList<string> PersonalRecords { get; init; } = [];
-
-    /// <summary>Cards the other copy does not have.</summary>
-    public IReadOnlyList<Guid> MissingCardIds { get; init; } = [];
 
     /// <summary>
     /// Whether the learning content differs in any way, including differences that no list names, such as a recut clip,
@@ -44,13 +42,11 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
         var newTexts = replacement.Dialogues.Select(line => (line.OriginalText, line.Translation)).ToHashSet();
         var newOriginals = replacement.Dialogues.Select(line => line.OriginalText).ToHashSet();
 
-        List<Guid> missingIds = [];
         List<string> missingCards = [], changedCards = [], lines = [], explanations = [], audio = [];
         foreach (var card in Cards(shelf))
         {
             if (!newCards.TryGetValue(card.Id, out var other))
             {
-                missingIds.Add(card.Id);
                 missingCards.Add(card.Text);
                 continue;
             }
@@ -86,7 +82,6 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
             (shelf.Title, shelf.SourceLanguage, shelf.TargetLanguage, shelf.Kind, shelf.MediaDetails) !=
             (replacement.Title, replacement.SourceLanguage, replacement.TargetLanguage, replacement.Kind, replacement.MediaDetails))
         {
-            MissingCardIds = missingIds,
             ContentDiffers = Content(shelf) != Content(replacement),
             PersonalRecords = personalIds is null ? [] : shelf.Dialogues
                 .Where(line => personalIds.Contains(line.Id) && !newLines.ContainsKey(line.Id)).Select(line => line.OriginalText).ToArray(),
@@ -97,7 +92,7 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
     public static IReadOnlySet<Guid> CardIds(Notebook notebook) => Cards(notebook).Select(card => card.Id).ToHashSet();
 
     // The learning content in a comparable form. Left out is what packages drop or rename on export (file names, hashes and
-    // edit bookkeeping) and what does not concern the learner (revision, dates, the linked video, the analyzer's name).
+    // edit bookkeeping, suggestions whose lines have changed) and what does not concern the learner (revision, dates, the linked video, the analyzer's name).
     private static string Content(Notebook notebook)
     {
         var lines = notebook.Dialogues.Select(line => line.Id).ToHashSet();
@@ -105,11 +100,12 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
         {
             Kind = notebook.Kind, Media = null, Revision = 0, CreatedAt = default, AnalysisProvider = "",
             OriginalSubtitleFileName = null, ImportedTranslationFileName = null, DeletedDialogueIds = [], ManualDialogueIds = [],
-            Dialogues = notebook.Dialogues.Select(line => line with
+            Dialogues = notebook.Dialogues.Select((line, index) => line with
             {
                 Audio = Clip(line.Audio),
                 Analysis = line.Analysis is { Cards: { } cards } analysis
-                    ? analysis with { Cards = cards.Select(card => card with { Audio = Clip(card.Audio) }).ToArray() } : line.Analysis,
+                    ? analysis with { Cards = cards.Where(card => LearningCardSources.Resolve(notebook.Dialogues, index, card) is not null)
+                        .Select(card => card with { Audio = Clip(card.Audio) }).ToArray() } : line.Analysis,
             }).ToArray(),
             PinCards = notebook.PinCards.Select(card => card with { Audio = Clip(card.Audio) }).ToArray(),
             FinalExplanations = notebook.FinalExplanations.Where(pair => lines.Contains(pair.Key)).OrderBy(pair => pair.Key).ToDictionary(),

@@ -201,7 +201,7 @@ public sealed partial class SqliteLearningStore
     /// Whether SQLite reports the live database itself as damaged. A locked or inaccessible file throws instead, and a
     /// database written by a newer version is never treated as corrupt.
     /// </summary>
-    private async Task<bool> IsCorruptAsync(CancellationToken token)
+    public async Task<bool> IsCorruptAsync(CancellationToken token = default)
     {
         if (!File.Exists(path))
             return false;

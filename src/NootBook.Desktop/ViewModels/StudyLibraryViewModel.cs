@@ -359,6 +359,22 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         UpdateQueue(DateTimeOffset.UtcNow);
     });
 
+    // Study pages also read notebooks, so a corruption error alone does not say which file is damaged.
+    private async Task<bool> IsLearningDataCorruptAsync(Exception exception)
+    {
+        if (exception is LearningDataCorruptException || !SqliteLearningStore.IsCorruption(exception))
+            return exception is LearningDataCorruptException;
+        try
+        {
+            return await Task.Run(() => services.Learning.IsCorruptAsync());
+        }
+        catch (Exception failure)
+        {
+            DesktopDiagnostics.Failure("Could not check the private learning data.", failure);
+            return false;
+        }
+    }
+
     private async Task RunAsync(Func<Task> action)
     {
         if (IsBusy || !active)
@@ -372,8 +388,9 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         }
         catch (Exception ex)
         {
-            Status = ex is LearningDataCorruptException ? UiStrings.ErrorDetail(ex) : UiStrings.Get("UiStudyFailed");
-            DesktopDiagnostics.Failure(Status, ex);
+            var message = UiStrings.Get(await IsLearningDataCorruptAsync(ex) ? "UiLearningDataCorrupt" : "UiStudyFailed");
+            DesktopDiagnostics.Failure(message, ex);
+            Status = message;
         }
         finally { IsBusy = false; }
     }

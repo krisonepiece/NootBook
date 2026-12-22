@@ -1,3 +1,4 @@
+using NootBook.Application.Analysis;
 using NootBook.Application.Library;
 using NootBook.Domain.Dialogues;
 using NootBook.Domain.Expressions;
@@ -25,9 +26,10 @@ public sealed class NotebookUpdateLossesTests
     {
         static bool Differs(Notebook shelf, Notebook pack) => NotebookUpdateLosses.Compare(shelf, pack).ContentDiffers;
         static AudioClip Clip(string name, long end) => new(name, new string('a', 64), 1000, end, end - 1000);
-        static AnalysisDraft Draft(long end) => new("Why", [])
+        static AnalysisDraft Draft(long end, string? source = null) => new("Why", [])
         {
-            Cards = [new LearningCard("phrase", "hold", "堅守", "", null, "", 0) { Audio = Clip("a.opus", end) }],
+            Cards = [new LearningCard("phrase", "hold", "堅守", "", null, "", 0)
+                { SourceFingerprint = source ?? LearningCardSources.Fingerprint([Line]), Audio = Clip("a.opus", end) }],
         };
         var line = Line with { Audio = Clip("audio/a.opus", 2000), Analysis = Draft(2000) };
         var pack = Pack with { Dialogues = [line] };
@@ -38,6 +40,10 @@ public sealed class NotebookUpdateLossesTests
             Revision = 9, OriginalSubtitleFileName = "mine.srt", DeletedDialogueIds = [Guid.NewGuid()], ManualDialogueIds = [Line.Id],
             Dialogues = [line with { Audio = new AudioClip("clips/b.opus", new string('b', 64), 1000, 2000, 1000) }],
         }, pack));
+
+        // Packages leave out suggestions whose lines have changed since.
+        Assert.False(Differs(pack with { Dialogues = [line with { Analysis = Draft(2000, "outdated") }] },
+            pack with { Dialogues = [line with { Analysis = Draft(2000) with { Cards = [] } }] }));
 
         Notebook[] edited =
         [

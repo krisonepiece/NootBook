@@ -203,7 +203,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             var candidates = current.Length > 0 ? current : matches;
             replacementDirectory = candidates.Length == 1 ? candidates[0].Directory : null;
             if (replacementDirectory is not null)
-                (PackageOlderWarning, PackageUpdateNotes, _) = await DescribeUpdateAsync(replacementDirectory, pack.Notebook);
+                (PackageOlderWarning, PackageUpdateNotes) = await DescribeUpdateAsync(replacementDirectory, pack.Notebook);
             CanReplacePackage = replacementDirectory is not null;
             var mode = pack.Manifest.ExportMode == "with-audio" ? UiStrings.Get("UiPackWithAudio") : UiStrings.Get("UiPackTextOnly");
             var cardCount = string.Format(UiStrings.Get("UiPackCardCount"), pack.Notebook.PinCards.Count);
@@ -268,16 +268,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         var page = CurrentPage;
         var versions = (await services.Library.ListAsync()).Where(entry => entry.NotebookId == pack.Notebook.NotebookId).ToArray();
         var original = versions.FirstOrDefault(entry => entry.Directory == replace) ?? throw new UiException("UiNotebookChanged");
-        var (_, notes, retainedCards) = await DescribeUpdateAsync(replace, pack.Notebook);
-        var keepPrevious = notes is not null;
+        var keepPrevious = (await DescribeUpdateAsync(replace, pack.Notebook)).Notes is not null;
         var directory = pack.Commit();
         PendingPackage = null;
         PackagePreview = null;
         var replaced = false;
         try
         {
-            await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow), keepPrevious,
-                retainedCards, NotebookUpdateLosses.CardIds(pack.Notebook));
+            await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow) with
+            {
+                InstalledCardIds = NotebookUpdateLosses.CardIds(pack.Notebook).ToArray(),
+            }, keepPrevious);
             replaced = true;
             await OpenAsync(directory, register: false);
             await ApplyPackageCoverAsync(pack, directory);
@@ -307,10 +308,9 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
 
     /// <summary>
     /// Describes what updating the shelf entry in <paramref name="directory"/> would take away. Notes are null when both have
-    /// the same content; otherwise the previous version has to stay on the shelf. RetainedCards are the cards only that
-    /// version has, or null when it cannot be read.
+    /// the same content; otherwise the previous version has to stay on the shelf.
     /// </summary>
-    private async Task<(string? Older, string? Notes, IReadOnlyList<Guid>? RetainedCards)> DescribeUpdateAsync(string directory, Notebook pack)
+    private async Task<(string? Older, string? Notes)> DescribeUpdateAsync(string directory, Notebook pack)
     {
         Notebook? shelf = null;
         try
@@ -325,7 +325,6 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
 
         var notes = new List<string>();
         string? older = null;
-        IReadOnlyList<Guid>? retainedCards = null;
         if (shelf?.NotebookId != pack.NotebookId)
         {
             notes.Add(UiStrings.Get("UiPackUpdateUnreadable"));
@@ -344,9 +343,8 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
                 DesktopDiagnostics.Failure("Could not check the private learning records against the study package.", exception);
             }
             var losses = await Task.Run(() => NotebookUpdateLosses.Compare(shelf, pack, personalIds));
-            retainedCards = losses.MissingCardIds;
             if (older is null && !losses.Any && !losses.ContentDiffers && personalIds is not null)
-                return (null, null, null);
+                return (null, null);
             if (losses.Any)
                 notes.Add(UiStrings.Get("UiPackUpdateLosses"));
             AddLoss("UiPackLossCards", losses.MissingCards);
@@ -357,13 +355,13 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             AddLoss("UiPackLossPersonal", losses.PersonalRecords);
             if (losses.DetailsDiffer)
                 notes.Add(string.Format(UiStrings.Get("UiPackLossDetails"), shelf.Title));
-            if (!losses.Any && losses.ContentDiffers)
-                notes.Add(UiStrings.Get("UiPackOtherDifferences"));
+            if (losses.ContentDiffers)
+                notes.Add(UiStrings.Get(losses.Any ? "UiPackMoreDifferences" : "UiPackOtherDifferences"));
             if (personalIds is null)
                 notes.Add(UiStrings.Get("UiPackPersonalUnreadable"));
         }
         notes.Add(string.Format(UiStrings.Get("UiPackPreviousKept"), PreviousVersionTitle(shelf?.Title ?? pack.Title)));
-        return (older, string.Join('\n', notes), retainedCards);
+        return (older, string.Join('\n', notes));
 
         void AddLoss(string key, IReadOnlyList<string> items)
         {

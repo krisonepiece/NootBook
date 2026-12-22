@@ -113,6 +113,10 @@ internal static class UiStrings
             _ => exception.Message,
         };
 
+    /// <summary>Explains a failure of a call that only uses the private learning data.</summary>
+    internal static string LearningErrorDetail(Exception exception) =>
+        NootBook.Package.Sqlite.SqliteLearningStore.IsCorruption(exception) ? Get("UiLearningDataCorrupt") : ErrorDetail(exception);
+
     /// <summary>Explains why downloading or installing a tool, model or voice failed.</summary>
     internal static string DownloadFailureReason(Exception exception) => exception switch
     {

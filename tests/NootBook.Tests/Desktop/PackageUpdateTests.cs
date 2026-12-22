@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using NootBook.Application.Learning;
 using NootBook.Application.Library;
 using NootBook.Desktop.Services;
@@ -82,20 +83,130 @@ public sealed class PackageUpdateTests : IDisposable
         foreach (var later in (await library.ListAsync()).Where(entry => entry.Directory != first.Directory))
             await library.RemoveAsync(later.Directory);
         Assert.Equal(["my own card", "set sail"], await CardsAsync());
-
-        async Task<string[]> CardsAsync() =>
-            (await new StudyCardCatalog(services.Notebooks).ListAsync(await library.ListAsync())).Select(card => card.Text).Order().ToArray();
-
-        async Task DeleteCardsAsync()
-        {
-            var current = Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is null);
-            var notebook = (await services.Notebooks.LoadAsync(current.Directory))!;
-            await services.Notebooks.SaveAsync(current.Directory, notebook with { PinCards = [], Revision = notebook.Revision + 1 });
-        }
     }
 
     [Fact]
-    public async Task FailedSecondUpdate_PutsBackWhatTheRetainedVersionOffers()
+    public async Task RemovingANewerVersion_BringsBackTheCardsOnlyOlderOnesHave()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        var both = original with { PinCards = [PackCard, extra] };
+        await AddToShelfAsync(both);
+        await UpdateAsync(both with { Revision = 4, Title = "Second" });
+        await UpdateAsync(original with { Revision = 5 });
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+        await library.RemoveAsync(Assert.Single(await library.ListAsync(), entry => entry.Title == "Second").Directory);
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+
+        // Removing the version that had brought the card back leaves the older one to offer it.
+        await UpdateAsync(both with { Revision = 6, Title = "Fourth" });
+        await library.RemoveAsync(Assert.Single(await library.ListAsync(), entry => entry.Title == "Fourth").Directory);
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+    }
+
+    [Fact]
+    public async Task DeletionsSurviveAnUpdateThatKeepsNoVersion()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        await AddToShelfAsync(original with { PinCards = [PackCard, extra] });
+        await UpdateAsync(original with { Revision = 4, Title = "Second" });
+        await DeleteCardsAsync();
+        await UpdateAsync(original with { Revision = 9, Title = "Second", PinCards = [] });
+
+        Assert.Equal(2, (await library.ListAsync()).Count);
+        Assert.Equal(["my own card"], await CardsAsync());
+    }
+
+    [Fact]
+    public async Task VersionThatWasOutOfReachDuringTheUpdate_OffersItsCardsAgain_AndADamagedOneIsSkipped()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        var before = await AddToShelfAsync(original with { PinCards = [PackCard, extra] });
+        Directory.Move(before.Directory, before.Directory + "-away");
+        await UpdateAsync(original with { Revision = 4 });
+        Assert.Equal(["set sail"], await CardsAsync());
+        Directory.Move(before.Directory + "-away", before.Directory);
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+
+        await File.WriteAllTextAsync(Path.Combine(before.Directory, "notebook.db"), "damaged");
+        Assert.Equal(["set sail"], await CardsAsync());
+    }
+
+    [Fact]
+    public async Task ResumingARound_WaitsForAKeptVersionThatIsOutOfReach_ButSkipsDeletedCards()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card") { Meaning = "自己加的" };
+        var both = original with { PinCards = [PackCard, extra] };
+        var first = await AddToShelfAsync(both);
+        await UpdateAsync(both with { Revision = 4, Title = "Second" });
+        await library.RemoveAsync(first.Directory);
+        await UpdateAsync(original with { Revision = 5 });
+        var second = Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is not null);
+        var model = await PracticeAsync();
+        await model.StartPracticeCommand.ExecuteAsync(null);
+        Assert.Equal(2, model.PracticeTotalCount);
+        model.Leave();
+
+        Directory.Move(second.Directory, second.Directory + "-away");
+        var resumed = await PracticeAsync();
+        await resumed.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Null(resumed.Session);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), "Second"), resumed.Status);
+
+        // The current version was installed with this card, so the version out of reach has no say about it.
+        Directory.Move(second.Directory + "-away", second.Directory);
+        await UpdateAsync(both with { Revision = 6 });
+        await DeleteCardsAsync();
+        Directory.Move(second.Directory, second.Directory + "-away");
+        var again = await PracticeAsync();
+        await again.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeCardsSkipped"), 2), again.Status);
+
+        async Task<StudyLibraryViewModel> PracticeAsync()
+        {
+            var page = new StudyLibraryViewModel(services, _ => Task.CompletedTask) { Page = StudyPage.Practice };
+            await page.LoadAsync();
+            return page;
+        }
+    }
+
+    private async Task<string[]> CardsAsync() =>
+        (await new StudyCardCatalog(services.Notebooks).ListAsync(await library.ListAsync())).Select(card => card.Text).Order().ToArray();
+
+    private async Task DeleteCardsAsync()
+    {
+        var current = Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is null);
+        var notebook = (await services.Notebooks.LoadAsync(current.Directory))!;
+        await services.Notebooks.SaveAsync(current.Directory, notebook with { PinCards = [], Revision = notebook.Revision + 1 });
+    }
+
+    [Fact]
+    public async Task DamagedPageFoundLater_IsNamedOnTheStudyPage()
+    {
+        await AddToShelfAsync(original);
+        await services.Learning.SetCardPinnedAsync(original.NotebookId, PackCard.Id, true);
+        var path = Path.Combine(root, "learning.db");
+        long page, size;
+        await using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await db.OpenAsync();
+            await using var command = db.CreateCommand();
+            command.CommandText = "SELECT rootpage FROM sqlite_schema WHERE name = 'my_pin'";
+            page = (long)(await command.ExecuteScalarAsync())!;
+            command.CommandText = "PRAGMA page_size";
+            size = (long)(await command.ExecuteScalarAsync())!;
+        }
+        var bytes = await File.ReadAllBytesAsync(path);
+        Array.Fill(bytes, (byte)0xA5, (int)((page - 1) * size), (int)size);
+        await File.WriteAllBytesAsync(path, bytes);
+
+        var review = new StudyLibraryViewModel(services, _ => Task.CompletedTask) { Page = StudyPage.Review };
+        await review.LoadAsync();
+
+        Assert.Equal(UiStrings.Get("UiLearningDataCorrupt"), review.Status);
+    }
+
+    [Fact]
+    public async Task FailedSecondUpdate_KeepsOfferingTheRetainedCards()
     {
         var extra = new PinCard(Guid.NewGuid(), "my own card");
         await AddToShelfAsync(original with { PinCards = [PackCard, extra] });
@@ -108,7 +219,7 @@ public sealed class PackageUpdateTests : IDisposable
         Assert.True(library.Failed);
         var entries = await library.ListAsync();
         Assert.Equal(2, entries.Count);
-        Assert.Equal([extra.Id], Assert.Single(entries, entry => entry.SupersededAt is not null).RetainedCardIds);
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
     }
 
     [Theory]
@@ -359,13 +470,12 @@ public sealed class PackageUpdateTests : IDisposable
             return inner.ListAsync(cancellationToken);
         }
 
-        public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, IReadOnlyList<Guid>? retainedCards = null,
-            IReadOnlySet<Guid>? cards = null, CancellationToken cancellationToken = default)
+        public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default)
         {
             if (FailReplace)
                 throw Fail();
             replaced = true;
-            return inner.ReplaceAsync(previousDirectory, entry, keepPrevious, retainedCards, cards, cancellationToken);
+            return inner.ReplaceAsync(previousDirectory, entry, keepPrevious, cancellationToken);
         }
 
         public Task UndoReplaceAsync(string directory, IReadOnlyList<LibraryEntry> previous, CancellationToken cancellationToken = default) =>

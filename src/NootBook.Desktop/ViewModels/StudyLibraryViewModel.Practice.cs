@@ -448,10 +448,17 @@ public partial class StudyLibraryViewModel
             practiceCards = await ReadPracticeCardsAsync(await services.Library.ListAsync());
         var missing = current.Items.Skip(done).Where(item => FindPracticeCard(item) is null).ToArray();
         if (missing.Length > 0)
-            foreach (var entry in (await services.Library.ListAsync()).Where(entry => missing.Any(item =>
-                         item.NotebookId == entry.NotebookId && (entry.SupersededAt is null || entry.RetainedCardIds?.Contains(item.CardId) == true))))
-                if ((await Task.Run(() => services.Notebooks.LoadAsync(entry.Directory)))?.NotebookId != entry.NotebookId)
+        {
+            // A card that a newer version was installed with was deleted from it, so older versions need not be asked for it.
+            var wanted = missing.Select(item => (item.NotebookId, item.CardId)).ToHashSet();
+            foreach (var entry in (await services.Library.ListAsync()).OrderBy(entry => entry.SupersededAt is not null)
+                         .ThenByDescending(entry => entry.SupersededAt))
+            {
+                if (wanted.Any(card => card.NotebookId == entry.NotebookId) && !await CanReadAsync(entry))
                     return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), entry.Title));
+                wanted.ExceptWith((entry.InstalledCardIds ?? []).Select(id => (entry.NotebookId, id)));
+            }
+        }
 
         // Saved clips and linked media that exist only by name are out of reach for now; a card without either has lost its audio.
         var silent = current.Items.Skip(done).Where(item => item.Kind == PracticeKind.Listening).Select(FindPracticeCard)
@@ -494,6 +501,19 @@ public partial class StudyLibraryViewModel
             changed > 0 ? string.Format(UiStrings.Get("UiPracticeCardsChanged"), changed) : null,
             skipped > 0 ? string.Format(UiStrings.Get("UiPracticeCardsSkipped"), skipped) : null,
         }.OfType<string>()));
+    }
+
+    private async Task<bool> CanReadAsync(LibraryEntry entry)
+    {
+        try
+        {
+            return (await Task.Run(() => services.Notebooks.LoadAsync(entry.Directory)))?.NotebookId == entry.NotebookId;
+        }
+        catch (Exception exception)
+        {
+            DesktopDiagnostics.Failure("Could not read a notebook of the practice round.", exception);
+            return false;
+        }
     }
 
     private async Task ShowPracticeItemAsync()

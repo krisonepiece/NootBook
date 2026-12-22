@@ -29,7 +29,7 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
                 .Append(previous?.NotebookId == entry.NotebookId ? entry with
                 {
                     Category = previous.Category, CoverPath = previous.CoverPath,
-                    SupersededAt = previous.SupersededAt, RetainedCardIds = previous.RetainedCardIds,
+                    SupersededAt = previous.SupersededAt, InstalledCardIds = previous.InstalledCardIds,
                 } : entry).ToArray();
         }, cancellationToken);
 
@@ -70,20 +70,17 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
         }, cancellationToken);
 
     /// <inheritdoc />
-    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, IReadOnlyList<Guid>? retainedCards = null,
-        IReadOnlySet<Guid>? cards = null, CancellationToken cancellationToken = default) =>
+    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default) =>
         WriteAsync(entries =>
         {
             var previous = entries.FirstOrDefault(e => SameDirectory(e.Directory, previousDirectory) && e.NotebookId == entry.NotebookId)
                 ?? throw new IOException("The notebook on the shelf has changed. Preview the study package again.");
-            var others = entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory))
-                .Select(e => cards is not null && e.NotebookId == entry.NotebookId && e.RetainedCardIds is { } retained
-                    ? e with { RetainedCardIds = retained.Where(id => !cards.Contains(id)).ToArray() } : e);
+            var others = entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory));
             if (keepPrevious)
-                others = others.Append(previous with
-                {
-                    SupersededAt = previous.SupersededAt ?? DateTimeOffset.UtcNow, RetainedCardIds = retainedCards,
-                });
+                others = others.Append(previous with { SupersededAt = previous.SupersededAt ?? DateTimeOffset.UtcNow });
+            // A version that leaves no trace passes on which cards the user deleted from it.
+            else if (previous.InstalledCardIds is { } installed)
+                entry = entry with { InstalledCardIds = installed.Union(entry.InstalledCardIds ?? []).ToArray() };
             return others.Append(entry with { Category = previous.Category, CoverPath = previous.CoverPath }).ToArray();
         }, cancellationToken);
 
