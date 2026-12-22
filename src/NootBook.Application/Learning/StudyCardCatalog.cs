@@ -9,17 +9,27 @@ namespace NootBook.Application.Learning;
 /// <summary>Reads the saved cards in registered notebooks for personal pins, practice, and review.</summary>
 public sealed class StudyCardCatalog(INotebookRepository notebooks)
 {
-    /// <summary>Lists cards with their source and current notebook revision.</summary>
+    /// <summary>
+    /// Lists cards with their source and current notebook revision. A superseded version only adds the cards that no
+    /// newer version of the same notebook has.
+    /// </summary>
     public async Task<IReadOnlyList<StudyCardEntry>> ListAsync(IEnumerable<LibraryEntry> library,
         CancellationToken cancellationToken = default)
     {
         var cards = new List<StudyCardEntry>();
-        foreach (var entry in library.DistinctBy(item => item.Directory, StringComparer.OrdinalIgnoreCase))
+        var listed = new HashSet<(Guid, Guid)>();
+        foreach (var entry in library.DistinctBy(item => item.Directory, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(item => item.SupersededAt is not null).ThenByDescending(item => item.SupersededAt))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var notebook = await notebooks.LoadAsync(entry.Directory, cancellationToken);
             if (notebook is not null && notebook.NotebookId == entry.NotebookId)
-                cards.AddRange(ReadCards(entry, notebook));
+            {
+                var found = ReadCards(entry, notebook)
+                    .Where(card => entry.SupersededAt is null || !listed.Contains((card.NotebookId, card.ItemId))).ToArray();
+                cards.AddRange(found);
+                listed.UnionWith(found.Select(card => (card.NotebookId, card.ItemId)));
+            }
         }
 
         return cards.OrderBy(card => card.Title, StringComparer.OrdinalIgnoreCase)

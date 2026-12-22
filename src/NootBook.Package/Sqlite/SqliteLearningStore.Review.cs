@@ -112,27 +112,139 @@ public sealed partial class SqliteLearningStore
         finally { File.Delete(temporary); }
     }
 
-    /// <summary>Restores the private learning tables atomically from a marked backup.</summary>
-    public async Task RestoreAsync(string file, CancellationToken token = default)
+    /// <summary>
+    /// Restores the private learning tables atomically from a marked backup. A live database that SQLite reports as
+    /// corrupt is set aside next to the original, never deleted, once the backup has been restored into a fresh one.
+    /// </summary>
+    /// <returns>Where the corrupt database was kept, or null when the live database was restored in place.</returns>
+    public async Task<string?> RestoreAsync(string file, CancellationToken token = default)
     {
         file = BackupPath(file);
         if (!File.Exists(file))
             throw new FileNotFoundException("Learning backup not found.", file);
+        var version = await ValidateBackupAsync(file, token);
+        if (!await IsCorruptAsync(token))
+        {
+            await RestoreTablesAsync(file, version, token);
+            return null;
+        }
+
+        // The originals stay in place until a complete replacement exists.
+        var fresh = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await new SqliteLearningStore(fresh).RestoreTablesAsync(file, version, token);
+            token.ThrowIfCancellationRequested();
+            return ReplaceCorruptDatabase(fresh);
+        }
+        finally
+        {
+            foreach (var suffix in DatabaseFileSuffixes)
+                File.Delete(fresh + suffix);
+        }
+    }
+
+    // A leftover journal or write-ahead log would be replayed into the new database, so all of them move together.
+    private static readonly string[] DatabaseFileSuffixes = ["-wal", "-shm", "-journal", ""];
+
+    private string ReplaceCorruptDatabase(string fresh)
+    {
+        var aside = Path.Combine(Path.GetDirectoryName(path)!,
+            $"{Path.GetFileNameWithoutExtension(path)}.corrupt-{DateTime.Now:yyyyMMdd-HHmmssfff}{Path.GetExtension(path)}");
+        var moved = new List<string>();
+        try
+        {
+            foreach (var suffix in DatabaseFileSuffixes.Where(suffix => File.Exists(path + suffix)))
+            {
+                File.Move(path + suffix, aside + suffix);
+                moved.Add(suffix);
+            }
+            File.Move(fresh, path);
+            return aside;
+        }
+        catch
+        {
+            foreach (var suffix in moved)
+                File.Move(aside + suffix, path + suffix, overwrite: true);
+            throw;
+        }
+    }
+
+    /// <summary>Checks a backup on its own, so its errors are never mistaken for a problem with the live database.</summary>
+    private static async Task<int> ValidateBackupAsync(string file, CancellationToken token)
+    {
+        try
+        {
+            await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            await backup.OpenAsync(token);
+            await using var command = backup.CreateCommand();
+            command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA application_id";
+            if (Convert.ToInt64(await command.ExecuteScalarAsync(token)) != LearningBackupIdentifier)
+                throw new InvalidDataException("Unrecognized learning backup.");
+            command.CommandText = "PRAGMA quick_check";
+            if (await command.ExecuteScalarAsync(token) as string != "ok")
+                throw new InvalidDataException("The learning backup failed its integrity check.");
+            command.CommandText = "PRAGMA user_version";
+            var version = Convert.ToInt32(await command.ExecuteScalarAsync(token));
+            if (version is < ReviewPauseSchemaVersion or > VideoPracticeSchemaVersion)
+                throw new InvalidDataException("The learning backup format is unsupported.");
+            return version;
+        }
+        catch (SqliteException exception) when (IsCorruption(exception))
+        {
+            throw new InvalidDataException("The learning backup failed its integrity check.", exception);
+        }
+    }
+
+    /// <summary>
+    /// Whether SQLite reports the live database itself as damaged. A locked or inaccessible file throws instead, and a
+    /// database written by a newer version is never treated as corrupt.
+    /// </summary>
+    private async Task<bool> IsCorruptAsync(CancellationToken token)
+    {
+        if (!File.Exists(path))
+            return false;
+        // Opening a file that is not a database makes SQLite discard its write-ahead log, so look at the header first.
+        if (!await HasSqliteHeaderAsync(token))
+            return true;
+        try
+        {
+            await using var live = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+            await live.OpenAsync(token);
+            await using var command = live.CreateCommand();
+            command.CommandText = "PRAGMA user_version";
+            if (Convert.ToInt32(await command.ExecuteScalarAsync(token)) > VideoPracticeSchemaVersion)
+                return false;
+            command.CommandText = "PRAGMA quick_check";
+            return await command.ExecuteScalarAsync(token) as string != "ok";
+        }
+        catch (SqliteException exception) when (IsCorruption(exception))
+        {
+            return true;
+        }
+    }
+
+    // An empty file is a valid new database.
+    private async Task<bool> HasSqliteHeaderAsync(CancellationToken token)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var header = new byte[16];
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, token);
+        return read == 0 || header.AsSpan(0, read).SequenceEqual("SQLite format 3\0"u8);
+    }
+
+    // SQLITE_CORRUPT and SQLITE_NOTADB.
+    private static bool IsCorruption(SqliteException exception) => exception.SqliteErrorCode is 11 or 26;
+
+    private async Task RestoreTablesAsync(string file, int version, CancellationToken token)
+    {
         await using var db = await OpenAsync(token);
         await using var command = db.CreateCommand();
         command.CommandText = "PRAGMA trusted_schema=OFF; ATTACH DATABASE $file AS snapshot;";
         command.Parameters.AddWithValue("$file", file);
         await command.ExecuteNonQueryAsync(token);
-        command.CommandText = "PRAGMA snapshot.application_id";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(token)) != LearningBackupIdentifier)
-            throw new InvalidDataException("Unrecognized learning backup.");
-        command.CommandText = "PRAGMA snapshot.quick_check";
-        if (await command.ExecuteScalarAsync(token) as string != "ok")
-            throw new InvalidDataException("The learning backup failed its integrity check.");
-        command.CommandText = "PRAGMA snapshot.user_version";
-        var version = Convert.ToInt32(await command.ExecuteScalarAsync(token));
-        if (version is < ReviewPauseSchemaVersion or > VideoPracticeSchemaVersion)
-            throw new InvalidDataException("The learning backup format is unsupported.");
 
         await using var transaction = db.BeginTransaction();
         command.Transaction = transaction;
