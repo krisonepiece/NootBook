@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NootBook.Application.Common;
 using NootBook.Application.Learning;
 using NootBook.Application.Library;
 using NootBook.Desktop.Services;
@@ -265,9 +266,9 @@ public partial class StudyLibraryViewModel
     /// <summary>Whether the round recorded self-assessed answers.</summary>
     public bool HasAssessedPractice => round?.Attempts.Any(a => a.Outcome != PracticeOutcome.Viewed) == true;
 
-    private async Task LoadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
+    private async Task<IReadOnlyList<StudyResult>> ReadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
     {
-        practiceCards = await Task.Run(async () => StudyResult.WithLinkedMedia(await cards.ListAsync(library)));
+        var saved = await Task.Run(async () => StudyResult.WithLinkedMedia(await cards.ListAsync(library)));
         var difficult = await services.Learning.LoadDifficultDialoguesAsync();
         var waiting = new List<StudyResult>();
         foreach (var group in difficult.GroupBy(item => item.NotebookId))
@@ -289,7 +290,12 @@ public partial class StudyLibraryViewModel
                       EndMs = line.Range.EndMs, MediaSourceId = reference.SourceId }));
             }
         }
-        practiceCards = StudyResult.WithLinkedMedia(waiting.Select(item => item.Entry)).Concat(practiceCards).DistinctBy(c => (c.Entry.NotebookId, c.Entry.ItemId)).ToArray();
+        return StudyResult.WithLinkedMedia(waiting.Select(item => item.Entry)).Concat(saved).DistinctBy(c => (c.Entry.NotebookId, c.Entry.ItemId)).ToArray();
+    }
+
+    private async Task LoadPracticeCardsAsync(IReadOnlyList<LibraryEntry> library)
+    {
+        practiceCards = await ReadPracticeCardsAsync(library);
         if (IsToday)
         {
             var pins = await services.Learning.LoadMyPinsAsync(library.Select(e => e.NotebookId));
@@ -355,7 +361,12 @@ public partial class StudyLibraryViewModel
     {
         if (Session is { Question.Kind: PracticeKind.Listening, Card: var card } && !PracticeAnswerShown &&
             (card.AudioFile is not null || (card.CanCutFromMedia && (PracticeAudioCache.Contains(card.Entry) || PracticeAudioCache.ToolsReady))))
+        {
+            // Playing clears the status; what happened to the round's cards still has to be readable.
+            var notice = Status;
             await PlayAsync(card);
+            Status ??= notice;
+        }
     }
 
     private async Task StartPracticeRoundAsync()
@@ -371,7 +382,8 @@ public partial class StudyLibraryViewModel
                 i % 3 == 2 && !string.IsNullOrWhiteSpace(c.Entry.Explanation) ? PracticeKind.Reverse : PracticeKind.Recall)
                 : PracticeMode?.Kind ?? PracticeKind.Recall;
             return new PracticeItem(c.Entry.NotebookId, c.Entry.ItemId, c.Entry.Revision, kind, review,
-                review ? todayReviews[(c.Entry.NotebookId, c.Entry.ItemId)] : null, review ? Guid.NewGuid() : null);
+                review ? todayReviews[(c.Entry.NotebookId, c.Entry.ItemId)] : null, review ? Guid.NewGuid() : null,
+                Fingerprint(c, CreateQuestion(c, kind)));
         }).ToArray();
         ClearPracticeQuestion();
         round = new(Guid.NewGuid(), items, [], ActiveAnswering);
@@ -409,27 +421,124 @@ public partial class StudyLibraryViewModel
         await AutoPlayListeningAsync();
     }
 
+    private StudyResult? FindPracticeCard(PracticeItem item) =>
+        practiceCards.FirstOrDefault(c => c.Entry.NotebookId == item.NotebookId && c.Entry.ItemId == item.CardId);
+
+    /// <summary>Identifies what a question asks and answers with; other edits to the notebook leave it unchanged.</summary>
+    private static string? Fingerprint(StudyResult card, PracticeQuestion? question)
+    {
+        if (question is null) return null;
+        var entry = card.Entry;
+        var audio = question.Kind == PracticeKind.Listening ? $"{entry.AudioPath}|{entry.StartMs}|{entry.EndMs}" : null;
+        return Sha256.OfText(string.Join('\0', question.Kind, question.Prompt, question.Answer, entry.Text, entry.Explanation, audio));
+    }
+
+    /// <summary>
+    /// Brings the unanswered part of the round up to date with the notebooks: edited cards are asked with their new content
+    /// and cards that can no longer be asked are dropped. Returns a notice when either happened. When a notebook on the shelf
+    /// or the original audio of a listening question cannot be read, for example on an unplugged drive, its cards are not
+    /// gone: nothing is saved and Available is false.
+    /// </summary>
+    private async Task<(bool Available, string? Notice)> RefreshRoundAsync(PracticeRound current)
+    {
+        var done = current.Attempts.Length;
+        var known = FindPracticeCard(current.Items[done]);
+        var notebook = known is null ? null : await Task.Run(() => services.Notebooks.LoadAsync(known.Entry.Directory));
+        if (notebook is null || notebook.NotebookId != current.Items[done].NotebookId || notebook.Revision != known!.Entry.Revision)
+            practiceCards = await ReadPracticeCardsAsync(await services.Library.ListAsync());
+        var missing = current.Items.Skip(done).Where(item => FindPracticeCard(item) is null).ToArray();
+        if (missing.Length > 0)
+        {
+            // A card that a newer version was installed with was deleted from it, so older versions need not be asked for it.
+            var wanted = missing.Select(item => (item.NotebookId, item.CardId)).ToHashSet();
+            foreach (var entry in (await services.Library.ListAsync()).OrderBy(entry => entry.SupersededAt is not null)
+                         .ThenByDescending(entry => entry.SupersededAt))
+            {
+                if (wanted.Any(card => card.NotebookId == entry.NotebookId) && !await CanReadAsync(entry))
+                    return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), MainWindowViewModel.ShelfTitle(entry)));
+                wanted.ExceptWith((entry.InstalledCardIds ?? []).Select(id => (entry.NotebookId, id)));
+            }
+        }
+
+        // Saved clips and linked media that exist only by name are out of reach for now; a card without either has lost its audio.
+        var silent = current.Items.Skip(done).Where(item => item.Kind == PracticeKind.Listening).Select(FindPracticeCard)
+            .FirstOrDefault(card => card is { HasAudio: false, Entry: { AudioPath.Length: > 0 } or { MediaPath.Length: > 0 } });
+        if (silent is not null)
+            return (false, string.Format(UiStrings.Get("UiPracticeAudioUnavailable"), silent.Entry.Text));
+
+        var (changed, skipped) = (0, 0);
+        var updated = current;
+        var items = current.Items.Take(done).ToList();
+        for (var i = done; i < current.Items.Length; i++)
+        {
+            var item = current.Items[i];
+            var card = FindPracticeCard(item);
+            var print = card is null ? null : Fingerprint(card, CreateQuestion(card, item.Kind));
+            if (print is not null)
+                items.Add(item with { Revision = card!.Entry.Revision, Fingerprint = print });
+            else
+                skipped++;
+            var edited = print is not null && item.Fingerprint is not null && item.Fingerprint != print;
+            if (edited)
+                changed++;
+            if (i != done)
+                continue;
+            // The draft belongs to the question it was written for.
+            if (edited || print is null)
+                updated = updated with { Response = "", UsedHint = false, Revealed = false, Outcome = null, HintLevel = 0 };
+            // An older round cannot tell whether this card was edited, so its answer is checked again.
+            else if (item.Fingerprint is null && item.Revision != card!.Entry.Revision)
+                updated = updated with { Revealed = false, Outcome = null };
+        }
+        if (!items.SequenceEqual(current.Items))
+        {
+            updated = updated with { Items = items.ToArray() };
+            await services.Learning.SavePracticeRoundAsync(PracticeSlot, updated);
+            round = resumableRound = updated;
+        }
+        return (true, changed + skipped == 0 ? null : string.Join(" ", new[]
+        {
+            changed > 0 ? string.Format(UiStrings.Get("UiPracticeCardsChanged"), changed) : null,
+            skipped > 0 ? string.Format(UiStrings.Get("UiPracticeCardsSkipped"), skipped) : null,
+        }.OfType<string>()));
+    }
+
+    private async Task<bool> CanReadAsync(LibraryEntry entry)
+    {
+        try
+        {
+            return (await Task.Run(() => services.Notebooks.LoadAsync(entry.Directory)))?.NotebookId == entry.NotebookId;
+        }
+        catch (Exception exception)
+        {
+            DesktopDiagnostics.Failure("Could not read a notebook of the practice round.", exception);
+            return false;
+        }
+    }
+
     private async Task ShowPracticeItemAsync()
     {
         if (round is null) return;
+        var (available, notice) = round.Complete ? (true, null) : await RefreshRoundAsync(round);
+        if (!active || round is null) return;
+        if (!available || round.Items.Length == 0)
+        {
+            ClearPracticeQuestion();
+            NotifyPractice();
+            Status = notice;
+            return;
+        }
         if (round.Complete)
         {
             Session = null;
             PracticeComplete = true;
             NotifyPractice();
+            Status = notice;
             return;
         }
         var item = round.Items[round.Attempts.Length];
-        var card = practiceCards.FirstOrDefault(c => c.Entry.NotebookId == item.NotebookId && c.Entry.ItemId == item.CardId);
-        var notebook = card is null ? null : await Task.Run(() => services.Notebooks.LoadAsync(card.Entry.Directory));
-        if (!active) return;
-        if (card is null || notebook?.NotebookId != item.NotebookId || notebook.Revision != item.Revision ||
-            CreateQuestion(card, item.Kind) is not { } question)
-        {
-            ClearPracticeQuestion();
-            Status = UiStrings.Get("UiNotebookChanged");
-            return;
-        }
+        var card = FindPracticeCard(item)!;
+        var question = CreateQuestion(card, item.Kind)!;
         PracticeComplete = false;
         Session = new(card, question);
         PracticeResponse = round.Response;
@@ -439,6 +548,7 @@ public partial class StudyLibraryViewModel
         Outcome = round.Outcome;
         PracticeFeedback = round.Revealed ? CompareResponse() : null;
         NotifyPractice();
+        Status = notice;
     }
 
     [RelayCommand]
@@ -545,13 +655,8 @@ public partial class StudyLibraryViewModel
     private async Task<bool> AdvanceAsync()
     {
         if (!CanAdvancePractice || round is null || Session is null) return false;
+        // The learner answered the card as shown, so the result counts even if the notebook was edited meanwhile.
         var card = Session.Card.Entry;
-        var notebook = await services.Notebooks.LoadAsync(card.Directory);
-        if (notebook?.NotebookId != card.NotebookId || notebook.Revision != card.Revision)
-        {
-            Status = UiStrings.Get("UiNotebookChanged");
-            return false;
-        }
         var task = round.Items[round.Attempts.Length];
         if (task.ScheduledReview)
         {

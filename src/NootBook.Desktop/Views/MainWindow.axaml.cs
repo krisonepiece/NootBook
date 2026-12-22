@@ -375,8 +375,19 @@ public partial class MainWindow : Window
         replace.IsVisible = viewModel.CanReplacePackage;
         ToolTip.SetTip(replace, UiStrings.Get("UiReplaceLibraryHelp"));
         var import = DialogShell.Primary(UiStrings.Get("UiImportToLibrary"));
-        var dialog = DialogShell.Create(UiStrings.Get("UiImportPackTitle"),
-            new SelectableTextBlock { Text = viewModel.PackagePreview, TextWrapping = TextWrapping.Wrap }, [cancel, replace, import]);
+        var body = new StackPanel
+        {
+            Spacing = 12, Children = { new SelectableTextBlock { Text = viewModel.PackagePreview, TextWrapping = TextWrapping.Wrap } },
+        };
+        if (viewModel.PackageOlderWarning is { } older)
+        {
+            var warning = new SelectableTextBlock { Text = older, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+            warning.Bind(TextBlock.ForegroundProperty, warning.GetResourceObservable("WarnBrush"));
+            body.Children.Add(warning);
+        }
+        if (viewModel.PackageUpdateNotes is { } notes)
+            body.Children.Add(new SelectableTextBlock { Text = notes, TextWrapping = TextWrapping.Wrap });
+        var dialog = DialogShell.Create(UiStrings.Get("UiImportPackTitle"), body, [cancel, replace, import]);
         cancel.Click += (_, _) => dialog.Close("cancel");
         replace.Click += (_, _) => dialog.Close("replace");
         import.Click += (_, _) => dialog.Close("import");

@@ -176,7 +176,7 @@ public partial class StudyLibraryViewModel
         }
         catch (Exception exception)
         {
-            Status = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.ErrorDetail(exception));
+            Status = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.LearningErrorDetail(exception));
             DesktopDiagnostics.Failure(Status, exception);
         }
     }
@@ -220,6 +220,11 @@ public sealed partial class PinRow(StudyResult result) : ObservableObject
     /// <summary>Whether the card appears in scheduled review.</summary>
     [ObservableProperty]
     public partial bool IsReviewScheduled { get; set; }
+
+    // List items use this as their accessible name.
+    /// <inheritdoc />
+    public override string ToString() => string.IsNullOrWhiteSpace(Result.Entry.Explanation)
+        ? Result.Entry.Text : $"{Result.Entry.Text} · {Result.Entry.Explanation}";
 
     /// <summary>Localized type of the card.</summary>
     public string Kind => Result.Kind;

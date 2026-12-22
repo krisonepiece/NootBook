@@ -58,7 +58,7 @@ public sealed class LetterSlotInput : UserControl
     }
 
     /// <summary>Puts the cursor in the slots.</summary>
-    public void FocusInput() => input.Focus();
+    public bool FocusInput() => input.Focus();
 
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

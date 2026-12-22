@@ -21,9 +21,13 @@ public enum PracticeOutcome
 public sealed record PracticeAttempt(Guid Id, Guid RoundId, Guid NotebookId, Guid CardId,
     PracticeKind Kind, string Response, bool UsedHint, PracticeOutcome Outcome, DateTimeOffset AnsweredUtc);
 
-/// <summary>A stable content reference; revisions prevent resuming against edited answers.</summary>
+/// <summary>
+/// A stable content reference. The fingerprint covers what the question uses, so an edited card is noticed on resume;
+/// rounds saved by 1.0.3 and earlier have only the notebook revision.
+/// </summary>
 public sealed record PracticeItem(Guid NotebookId, Guid CardId, long Revision, PracticeKind Kind,
-    bool ScheduledReview = false, Guid? PreviousReviewId = null, Guid? ReviewEventId = null);
+    bool ScheduledReview = false, Guid? PreviousReviewId = null, Guid? ReviewEventId = null,
+    string? Fingerprint = null);
 
 /// <summary>A small resumable round containing only private progress and stable content IDs.</summary>
 public sealed record PracticeRound(Guid Id, PracticeItem[] Items, PracticeAttempt[] Attempts,

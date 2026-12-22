@@ -141,7 +141,7 @@ public partial class NotebookViewModel
         }
         catch (Exception exception)
         {
-            Message = string.Format(UiStrings.Get("UiLearningRecordLoadFailed"), UiStrings.ErrorDetail(exception));
+            Message = string.Format(UiStrings.Get("UiLearningRecordLoadFailed"), UiStrings.LearningErrorDetail(exception));
         }
     }
 
@@ -170,7 +170,7 @@ public partial class NotebookViewModel
         }
         catch (Exception exception)
         {
-            Message = string.Format(UiStrings.Get("UiLearningRecordSaveFailed"), UiStrings.ErrorDetail(exception));
+            Message = string.Format(UiStrings.Get("UiLearningRecordSaveFailed"), UiStrings.LearningErrorDetail(exception));
         }
     }
 }

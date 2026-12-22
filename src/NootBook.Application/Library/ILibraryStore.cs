@@ -27,6 +27,16 @@ public sealed record LibraryEntry(
     /// <summary>Length of the material: the probed media duration, or the end of the last subtitle line.</summary>
     public long? DurationMs { get; init; }
 
+    /// <summary>When a package update replaced this version and kept it on the shelf; null for a current notebook.</summary>
+    /// <remarks>A kept version shares its <see cref="NotebookId"/>, and so its learning records, with the current one.</remarks>
+    public DateTimeOffset? SupersededAt { get; init; }
+
+    /// <summary>
+    /// The cards this version contained when it was installed from a package, null otherwise. If one of them is
+    /// missing today, the user deleted it, so an older version kept on the shelf must not bring it back.
+    /// </summary>
+    public IReadOnlyList<Guid>? InstalledCardIds { get; init; }
+
     /// <summary>Indexes a notebook stored in <paramref name="directory"/>.</summary>
     public static LibraryEntry For(Notebook notebook, string directory, DateTimeOffset openedAt) =>
         new(notebook.NotebookId, notebook.Title, directory, notebook.SourceLanguage, notebook.TargetLanguage, openedAt)
@@ -41,7 +51,7 @@ public sealed record LibraryEntry(
 /// <summary>The user's Library: all local notebooks. Lives in the app data folder and is never packaged.</summary>
 public interface ILibraryStore
 {
-    /// <summary>Lists notebooks in stable category and title order.</summary>
+    /// <summary>Lists notebooks in stable category and title order, with superseded versions after all current ones.</summary>
     Task<IReadOnlyList<LibraryEntry>> ListAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Adds or replaces the entry with the same directory.</summary>
@@ -56,8 +66,14 @@ public interface ILibraryStore
     /// <summary>Changes only the local cover of an existing library entry.</summary>
     Task UpdateCoverAsync(LibraryEntry entry, string? coverPath, CancellationToken cancellationToken = default);
 
-    /// <summary>Registers the replacement and removes the previous library entry in one write.</summary>
-    Task ReplaceAsync(string previousDirectory, LibraryEntry entry, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Registers the replacement in one write. The previous library entry is removed, or marked as superseded when
+    /// <paramref name="keepPrevious"/> is set.
+    /// </summary>
+    Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default);
+
+    /// <summary>Undoes a replacement: removes the entry for <paramref name="directory"/> and puts back <paramref name="previous"/>.</summary>
+    Task UndoReplaceAsync(string directory, IReadOnlyList<LibraryEntry> previous, CancellationToken cancellationToken = default);
 
     /// <summary>Local covers of series and courses, keyed by group ID. An episode without its own cover uses its group's.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListGroupCoversAsync(CancellationToken cancellationToken = default);

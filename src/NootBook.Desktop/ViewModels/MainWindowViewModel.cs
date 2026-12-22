@@ -11,6 +11,7 @@ using NootBook.Domain.Media;
 using NootBook.Domain.Notebooks;
 using NootBook.Package.Manifests;
 using NootBook.Package.Readers;
+using NootBook.Package.Sqlite;
 using NootBook.Package.Writers;
 
 namespace NootBook.Desktop.ViewModels;
@@ -171,6 +172,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     [ObservableProperty]
     public partial bool CanReplacePackage { get; private set; }
 
+    /// <summary>Warns that the package is older than the shelf's version; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? PackageOlderWarning { get; private set; }
+
+    /// <summary>What updating the shelf would change about the current entry; null when both have the same content.</summary>
+    [ObservableProperty]
+    public partial string? PackageUpdateNotes { get; private set; }
+
+    /// <summary>Folder that receives imported packages.</summary>
+    internal string ImportRoot { get; init; } = LocalApplicationStorage.GetPath("Imported");
+
     /// <summary>Validates a chosen package before asking the user to import it.</summary>
     public Task PreviewPackageAsync(string path) => RunSafeAsync(async () =>
     {
@@ -181,13 +193,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             CancelPackage();
             StatusMessage = UiStrings.Get("UiStudyPackageVerifying");
-            var root = LocalApplicationStorage.GetPath("Imported");
             var entries = await services.Library.ListAsync();
-            var pack = await Task.Run(() => new PinPackReader().OpenAsync(path, root));
+            var pack = await Task.Run(() => new PinPackReader().OpenAsync(path, ImportRoot));
             PendingPackage = pack;
             var matches = entries.Where(e => e.NotebookId == pack.Notebook.NotebookId).ToArray();
             HasPackageConflict = matches.Length > 0;
-            replacementDirectory = matches.Length == 1 ? matches[0].Directory : null;
+            // Versions kept by earlier updates are not candidates while a current one exists.
+            var current = matches.Where(e => e.SupersededAt is null).ToArray();
+            var candidates = current.Length > 0 ? current : matches;
+            replacementDirectory = candidates.Length == 1 ? candidates[0].Directory : null;
+            if (replacementDirectory is not null)
+                (PackageOlderWarning, PackageUpdateNotes) = await DescribeUpdateAsync(replacementDirectory, pack.Notebook);
             CanReplacePackage = replacementDirectory is not null;
             var mode = pack.Manifest.ExportMode == "with-audio" ? UiStrings.Get("UiPackWithAudio") : UiStrings.Get("UiPackTextOnly");
             var cardCount = string.Format(UiStrings.Get("UiPackCardCount"), pack.Notebook.PinCards.Count);
@@ -219,28 +235,19 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             if (replace is not null && busyNotebooks.ContainsKey(replace))
                 throw new IOException("The source notebook is busy. Wait for the operation to finish before updating the shelf.");
-            var directory = pack.Commit();
-            PendingPackage = null;
-            PackagePreview = null;
             if (replace is not null)
             {
-                try
-                {
-                    await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow));
-                }
-                catch
-                {
-                    Directory.Delete(directory, recursive: true);
-                    throw;
-                }
-
-                await ApplyPackageCoverAsync(pack, directory);
-                await OpenAsync(directory, register: false);
+                await UpdateShelfEntryAsync(pack, replace);
                 return;
             }
 
+            var directory = pack.Commit();
+            PendingPackage = null;
+            PackagePreview = null;
+
             try
             {
+                await services.Library.UpsertAsync(InstalledEntry(pack, directory));
                 await OpenAsync(directory);
                 await ApplyPackageCoverAsync(pack, directory);
             }
@@ -257,12 +264,130 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         }
     });
 
+    private static LibraryEntry InstalledEntry(StagedPinPack pack, string directory) =>
+        LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow) with
+        {
+            InstalledCardIds = NotebookUpdateLosses.CardIds(pack.Notebook).ToArray(),
+        };
+
+    private async Task UpdateShelfEntryAsync(StagedPinPack pack, string replace)
+    {
+        var page = CurrentPage;
+        var versions = (await services.Library.ListAsync()).Where(entry => entry.NotebookId == pack.Notebook.NotebookId).ToArray();
+        var original = versions.FirstOrDefault(entry => entry.Directory == replace) ?? throw new UiException("UiNotebookChanged");
+        var keepPrevious = (await DescribeUpdateAsync(replace, pack.Notebook)).Notes is not null;
+        var directory = pack.Commit();
+        PendingPackage = null;
+        PackagePreview = null;
+        var replaced = false;
+        try
+        {
+            await services.Library.ReplaceAsync(replace, InstalledEntry(pack, directory), keepPrevious);
+            replaced = true;
+            await OpenAsync(directory, register: false);
+            await ApplyPackageCoverAsync(pack, directory);
+        }
+        catch
+        {
+            if (replaced)
+            {
+                await services.Library.UndoReplaceAsync(directory, versions);
+                CurrentPage = page;
+                await RefreshAsync();
+            }
+            Directory.Delete(directory, recursive: true);
+            throw;
+        }
+        if (keepPrevious)
+            StatusMessage = string.Format(UiStrings.Get("UiPackUpdatedKeptPrevious"), PreviousVersionTitle(original.Title));
+    }
+
+    /// <summary>The lines and cards of a notebook that have a private note, pin or practice mark.</summary>
+    private async Task<HashSet<Guid>> LoadPersonalIdsAsync(Guid notebookId) =>
+    [
+        .. (await services.Learning.LoadAsync(notebookId)).Keys,
+        .. (await services.Learning.LoadMyPinsAsync([notebookId])).Select(pin => pin.CardId),
+        .. (await services.Learning.LoadDifficultDialoguesAsync(notebookId)).Select(line => line.DialogueId),
+    ];
+
+    /// <summary>
+    /// Describes what updating the shelf entry in <paramref name="directory"/> would take away. Notes are null when both have
+    /// the same content; otherwise the previous version has to stay on the shelf.
+    /// </summary>
+    private async Task<(string? Older, string? Notes)> DescribeUpdateAsync(string directory, Notebook pack)
+    {
+        Notebook? shelf = null;
+        try
+        {
+            shelf = await Task.Run(() => services.Notebooks.LoadAsync(directory));
+        }
+        catch (Exception exception)
+        {
+            // An update may be the way to repair a damaged notebook, so it stays available.
+            DesktopDiagnostics.Failure("Could not compare the shelf notebook with the study package.", exception);
+        }
+
+        var notes = new List<string>();
+        string? older = null;
+        if (shelf?.NotebookId != pack.NotebookId)
+        {
+            notes.Add(UiStrings.Get("UiPackUpdateUnreadable"));
+        }
+        else
+        {
+            if (pack.Revision < shelf.Revision)
+                older = string.Format(UiStrings.Get("UiPackOlderWarning"), pack.Revision, shelf.Revision);
+            HashSet<Guid>? personalIds = null;
+            try
+            {
+                personalIds = await LoadPersonalIdsAsync(shelf.NotebookId);
+            }
+            catch (Exception exception)
+            {
+                DesktopDiagnostics.Failure("Could not check the private learning records against the study package.", exception);
+            }
+            var losses = await Task.Run(() => NotebookUpdateLosses.Compare(shelf, pack, personalIds));
+            if (older is null && !losses.Any && !losses.ContentDiffers && personalIds is not null)
+                return (null, null);
+            if (losses.Any)
+                notes.Add(UiStrings.Get("UiPackUpdateLosses"));
+            AddLoss("UiPackLossCards", losses.MissingCards);
+            AddLoss("UiPackLossCardContent", losses.ChangedCards);
+            AddLoss("UiPackLossLines", losses.Lines);
+            AddLoss("UiPackLossExplanations", losses.Explanations);
+            AddLoss("UiPackLossAudio", losses.Audio);
+            AddLoss("UiPackLossPersonal", losses.PersonalRecords);
+            if (losses.DetailsDiffer)
+                notes.Add(string.Format(UiStrings.Get("UiPackLossDetails"), shelf.Title));
+            if (losses.ContentDiffers)
+                notes.Add(UiStrings.Get(losses.Any ? "UiPackMoreDifferences" : "UiPackOtherDifferences"));
+            if (personalIds is null)
+                notes.Add(UiStrings.Get("UiPackPersonalUnreadable"));
+        }
+        notes.Add(string.Format(UiStrings.Get("UiPackPreviousKept"), PreviousVersionTitle(shelf?.Title ?? pack.Title)));
+        return (older, string.Join('\n', notes));
+
+        void AddLoss(string key, IReadOnlyList<string> items)
+        {
+            if (items.Count == 0)
+                return;
+            var examples = string.Join(UiStrings.Get("UiPackLossSeparator"), items.Take(3).Select(text =>
+            {
+                text = text.ReplaceLineEndings(" ");
+                return string.Format(UiStrings.Get("UiPackLossExample"), text.Length > 40 ? text[..40] + "…" : text);
+            }));
+            notes.Add(string.Format(UiStrings.Get(key), items.Count, items.Count > 3 ? examples + "…" : examples));
+        }
+    }
+
     [RelayCommand]
     private void CancelPackage()
     {
         PendingPackage?.Dispose();
         PendingPackage = null;
         PackagePreview = null;
+        PackageOlderWarning = null;
+        PackageUpdateNotes = null;
         CanReplacePackage = false;
         HasPackageConflict = false;
         replacementDirectory = null;
@@ -615,7 +740,16 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         RecentVideoLabel = null;
         if (!OperatingSystem.IsWindows() || recent is null || LocalVideoLinks.Find(recent.NotebookId) is not { } link)
             return;
-        var position = await Task.Run(() => services.Learning.LoadVideoPositionAsync(recent.NotebookId, link.SourceId, link.Sha256));
+        long? position;
+        try
+        {
+            position = await Task.Run(() => services.Learning.LoadVideoPositionAsync(recent.NotebookId, link.SourceId, link.Sha256));
+        }
+        catch (Exception exception) when (SqliteLearningStore.IsCorruption(exception))
+        {
+            // Loading the shelf progress has already reported it.
+            return;
+        }
         if (ReferenceEquals(RecentNotebook, recent))
         {
             var time = ClockLabel(position.GetValueOrDefault());
@@ -628,7 +762,8 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     public Task CreateThemedFolderAsync(LibraryFolder folder, string title) => RunSafeAsync(async () =>
     {
         var selections = new List<NotebookSelection>();
-        foreach (var entry in folder.Notebooks)
+        // A version kept after an update repeats the lines and cards of the current one.
+        foreach (var entry in folder.Notebooks.Where(item => item.SupersededAt is null))
         {
             var snapshot = await services.Notebooks.LoadAsync(entry.Directory) ?? throw new FileNotFoundException(entry.Title);
             if (snapshot.NotebookId != entry.NotebookId)
@@ -821,7 +956,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             var writer = new PinPackWriter();
             var exported = 0;
-            foreach (var entry in folder.Notebooks)
+            foreach (var entry in folder.Notebooks.Where(item => item.SupersededAt is null))
             {
                 var snapshot = await services.Notebooks.LoadAsync(entry.Directory) ?? throw new FileNotFoundException(entry.Title);
                 if (snapshot.NotebookId != entry.NotebookId)

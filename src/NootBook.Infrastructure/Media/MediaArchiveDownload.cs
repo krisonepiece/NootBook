@@ -8,29 +8,32 @@ internal static class MediaArchiveDownload
     private static readonly HttpClient Client = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>
-    /// Streams a pinned archive to disk and verifies its SHA-256. There is no overall time limit;
-    /// the download fails only when no data arrives for <see cref="StallTimeout"/>.
+    /// Streams an archive to disk and verifies its hash (SHA-256 unless <paramref name="algorithm"/> says otherwise).
+    /// There is no overall time limit; the download fails only when no data arrives for <see cref="StallTimeout"/>.
+    /// A lost connection is an <see cref="HttpRequestException"/>, so an <see cref="IOException"/> always means the disk.
     /// </summary>
-    internal static async Task DownloadAsync(string url, string path, long expectedBytes, string sha256,
-        IProgress<long>? bytes, CancellationToken token, bool requireExactLength = true)
+    internal static async Task DownloadAsync(string url, string path, long expectedBytes, string hash,
+        IProgress<long>? bytes, CancellationToken token, bool requireExactLength = true,
+        HashAlgorithmName? algorithm = null, TimeSpan? stallTimeout = null)
     {
+        var stallAfter = stallTimeout ?? StallTimeout;
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            stall.CancelAfter(StallTimeout);
+            stall.CancelAfter(stallAfter);
             using var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stall.Token);
             response.EnsureSuccessStatusCode();
             await using var input = await response.Content.ReadAsStreamAsync(stall.Token);
             await using var output = File.Create(path);
-            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using var digest = IncrementalHash.CreateHash(algorithm ?? HashAlgorithmName.SHA256);
             var buffer = new byte[64 * 1024];
             long length = 0;
             int count;
             bytes?.Report(0);
             while (true)
             {
-                stall.CancelAfter(StallTimeout);
-                if ((count = await input.ReadAsync(buffer, stall.Token)) == 0)
+                stall.CancelAfter(stallAfter);
+                if ((count = await ReadAsync(input, buffer, stall.Token)) == 0)
                     break;
                 length += count;
                 if (length > expectedBytes)
@@ -41,12 +44,24 @@ internal static class MediaArchiveDownload
             }
 
             if ((requireExactLength && length != expectedBytes) ||
-                !Convert.ToHexString(digest.GetHashAndReset()).Equals(sha256, StringComparison.OrdinalIgnoreCase))
+                !Convert.ToHexString(digest.GetHashAndReset()).Equals(hash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The downloaded archive failed verification.");
         }
         catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
         {
             throw new TimeoutException("The download stopped receiving data.", exception);
+        }
+    }
+
+    private static async Task<int> ReadAsync(Stream input, byte[] buffer, CancellationToken token)
+    {
+        try
+        {
+            return await input.ReadAsync(buffer, token);
+        }
+        catch (IOException exception)
+        {
+            throw new HttpRequestException("The connection was lost during the download.", exception);
         }
     }
 }

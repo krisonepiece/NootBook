@@ -223,13 +223,19 @@ public sealed partial class SqliteLearningStore(string? path = null)
             }
             return connection;
         }
-        catch
+        catch (Exception exception)
         {
             await connection.DisposeAsync();
+            if (exception is SqliteException error && IsCorruption(error))
+                throw new LearningDataCorruptException(error);
             throw;
         }
     }
 }
+
+/// <summary>The private learning database is damaged. Restoring a personal backup replaces it.</summary>
+public sealed class LearningDataCorruptException(SqliteException cause)
+    : SqliteException(cause.Message, cause.SqliteErrorCode, cause.SqliteExtendedErrorCode);
 
 /// <summary>Private pin state and note for a local learning item.</summary>
 public sealed record LearningNote(bool IsPinned, string Note);

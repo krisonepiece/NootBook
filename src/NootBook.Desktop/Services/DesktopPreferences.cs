@@ -106,7 +106,28 @@ internal static class UiStrings
     internal static string GetEnglish(string key) => English.GetValueOrDefault(key, key);
 
     internal static string ErrorDetail(Exception exception) =>
-        exception is UiException localized ? localized.LocalizedMessage : exception.Message;
+        exception switch
+        {
+            UiException localized => localized.LocalizedMessage,
+            NootBook.Package.Sqlite.LearningDataCorruptException => Get("UiLearningDataCorrupt"),
+            _ => exception.Message,
+        };
+
+    /// <summary>Explains a failure of a call that only uses the private learning data.</summary>
+    internal static string LearningErrorDetail(Exception exception) =>
+        NootBook.Package.Sqlite.SqliteLearningStore.IsCorruption(exception) ? Get("UiLearningDataCorrupt") : ErrorDetail(exception);
+
+    /// <summary>Explains why downloading or installing a tool, model or voice failed.</summary>
+    internal static string DownloadFailureReason(Exception exception) => exception switch
+    {
+        UiException => ErrorDetail(exception),
+        // HttpClient reports its own time limit as a cancellation.
+        TimeoutException or OperationCanceledException { InnerException: TimeoutException } => Get("UiInstallReasonStalled"),
+        HttpRequestException => Get("UiInstallReasonNetwork"),
+        InvalidDataException => Get("UiInstallReasonVerification"),
+        UnauthorizedAccessException or IOException => Get("UiInstallReasonFileAccess"),
+        _ => string.Format(CultureInfo.CurrentCulture, Get("UiInstallReasonOther"), ErrorDetail(exception))
+    };
 
     private static Dictionary<string, string> Load(string language)
     {

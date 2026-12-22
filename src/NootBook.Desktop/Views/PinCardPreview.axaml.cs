@@ -229,7 +229,7 @@ public partial class PinCardPreview : UserControl
         }
         catch (Exception exception)
         {
-            var message = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.ErrorDetail(exception));
+            var message = string.Format(UiStrings.Get("UiNoteSaveFailed"), UiStrings.LearningErrorDetail(exception));
             if (ReferenceEquals(DataContext, card))
                 NoteStatus.Text = message;
             DesktopDiagnostics.Failure(message, exception);

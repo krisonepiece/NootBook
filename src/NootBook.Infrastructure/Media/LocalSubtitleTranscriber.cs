@@ -193,6 +193,10 @@ public sealed class LocalSubtitleTranscriber
         }
     }
 
+    /// <summary>A separate type so the app can explain this known cause in its own language.</summary>
+    internal sealed class MissingVisualCppException(Exception inner)
+        : InvalidOperationException("Whisper requires the Microsoft Visual C++ Redistributable (x64).", inner);
+
     private static async Task RunWhisperAsync(string directory, string[] arguments, CancellationToken token, string workingDirectory)
     {
         try
@@ -202,7 +206,7 @@ public sealed class LocalSubtitleTranscriber
         catch (Exception exception) when (exception is MediaProcess.ExitException { ExitCode: MissingWindowsDll } or
             FileNotFoundException { InnerException: Win32Exception { NativeErrorCode: WindowsModuleNotFound } })
         {
-            throw new InvalidOperationException("Whisper requires the Microsoft Visual C++ Redistributable (x64).", exception);
+            throw new MissingVisualCppException(exception);
         }
     }
 }

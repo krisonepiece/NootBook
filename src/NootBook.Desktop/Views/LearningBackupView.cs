@@ -30,7 +30,15 @@ public sealed class LearningBackupView : UserControl
                     var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                     { Title = UiStrings.Get("UiStudyRestoreBackup"), FileTypeFilter = [StudyLibraryView.BackupFile] });
                     if (files is not [var file] || file.TryGetLocalPath() is not { } path || !await StudyLibraryView.ConfirmRestoreAsync(owner)) return;
-                    await Task.Run(() => learning.RestoreAsync(path));
+                    var aside = await Task.Run(() => learning.RestoreAsync(path));
+                    // The shelf cannot load while the learning database is damaged, so read it again now.
+                    if (owner.DataContext is MainWindowViewModel shell)
+                        await shell.LoadAsync();
+                    if (aside is not null)
+                    {
+                        ToastService.Show(string.Format(UiStrings.Get("UiStudyBackupRestoredCorrupt"), Path.GetFileName(aside)));
+                        return;
+                    }
                 }
                 else
                 {

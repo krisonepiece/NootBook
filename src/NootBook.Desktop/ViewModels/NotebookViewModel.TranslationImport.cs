@@ -225,7 +225,10 @@ public partial class NotebookViewModel
 internal sealed record NotebookEditorMaterials(string? VideoPath, string? OriginalPath, string? TranslationPath, bool HasTranslation,
     long? PlaybackPositionMs);
 
-internal sealed record NotebookEditorSource(Guid Id, string Title, bool CanReplaceOriginal, bool CanImportTranslation);
+internal sealed record NotebookEditorSource(Guid Id, string Title, bool CanReplaceOriginal, bool CanImportTranslation)
+{
+    public override string ToString() => Title;
+}
 
 internal sealed record TranslationImportChange(Dialogue Before, Dialogue After);
 

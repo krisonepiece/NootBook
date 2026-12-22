@@ -69,7 +69,12 @@ internal static class PiperVoiceSettings
         var manual = DialogShell.Secondary(UiStrings.Get("UiManualVoice"));
         manual.Classes.Add("secondary");
         var close = DialogShell.Cancel(UiStrings.Get("UiClose"));
-        var progress = new ProgressBar { Minimum = 0, Maximum = 100, IsVisible = false };
+        var progress = new ProgressBar { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
+        // Stops only the running download; Close (Esc) leaves the dialog.
+        var cancelDownload = new Button { Content = UiStrings.Get("UiVoiceCancelDownload"), Classes = { "small" }, IsVisible = false };
+        Grid.SetColumn(cancelDownload, 1);
+        var progressRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, IsVisible = false,
+            Children = { progress, cancelDownload } };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var empty = new TextBlock { Text = UiStrings.Get("UiNoMatchingVoices"), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
@@ -80,13 +85,14 @@ internal static class PiperVoiceSettings
         {
             new TextBlock { Text = UiStrings.Get("UiVoiceIntro"), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } },
             new WrapPanel { ItemSpacing = 16, LineSpacing = 8, Children = { languages, installedOnly } },
-            voices, empty, progress, status,
+            voices, empty, progressRow, status,
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, preview, refresh } },
         } }, [manual, close], wide: true);
         PiperVoice[] catalog = [];
         string[] downloaded = [];
         SpeechSettings? saved = null;
         Task operation = Task.CompletedTask;
+        CancellationTokenSource? transfer = null;
         bool busy = false;
         bool updatingLanguages = false;
         var failure = "UiVoiceDownloadFailed";
@@ -147,11 +153,41 @@ internal static class PiperVoiceSettings
                 return;
             busy = true;
             failure = failureKey;
+            var cancelled = false;
             UpdateActions();
             try { await action(); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (Exception exception) { status.Text = string.Format(UiStrings.Get(failure), UiStrings.ErrorDetail(exception)); }
-            finally { busy = false; progress.IsVisible = false; progress.IsIndeterminate = false; UpdateActions(); }
+            catch (OperationCanceledException exception) when (exception.InnerException is not TimeoutException)
+            {
+                status.Text = UiStrings.Get("UiVoiceDownloadCancelled");
+                cancelled = true;
+            }
+            catch (Exception exception)
+            {
+                var message = UiStrings.Get(failure);
+                DesktopDiagnostics.Failure(message, exception);
+                status.Text = string.Format(message, failure == "UiVoicePreviewFailed"
+                    ? UiStrings.ErrorDetail(exception) : UiStrings.DownloadFailureReason(exception));
+            }
+            finally { busy = false; progressRow.IsVisible = false; progress.IsIndeterminate = false; UpdateActions(); }
+            // The Cancel button that had the focus is gone; continue on the button that retries.
+            if (cancelled)
+                (download.IsEnabled ? download : preview).Focus();
+        }
+
+        // Runs a download that the Cancel button can stop without closing the dialog.
+        async Task TransferAsync(Func<CancellationToken, Task> action)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            transfer = source;
+            progress.Value = 0;
+            progressRow.IsVisible = cancelDownload.IsVisible = true;
+            try { await action(source.Token); }
+            finally
+            {
+                transfer = null;
+                cancelDownload.IsVisible = false;
+            }
         }
 
         // Chinese voices need a one-time download on the app-managed runtime; ask first because it is larger than a voice.
@@ -170,17 +206,15 @@ internal static class PiperVoiceSettings
             var previous = failure;
             failure = "UiChineseSupportFailed";
             status.Text = UiStrings.Get("UiChineseSupportInstalling");
-            progress.Value = 0;
             progress.IsIndeterminate = true;
-            progress.IsVisible = true;
-            await LocalSpeechSettings.InstallChineseSupportAsync(new Progress<RuntimeInstallProgress>(step =>
+            await TransferAsync(token => LocalSpeechSettings.InstallChineseSupportAsync(new Progress<RuntimeInstallProgress>(step =>
             {
                 progress.IsIndeterminate = step.Fraction is null;
                 if (step.Fraction is { } fraction)
                     progress.Value = fraction * 100;
-            }), lifetime.Token);
+            }), token));
             progress.IsIndeterminate = false;
-            progress.IsVisible = false;
+            progressRow.IsVisible = false;
             failure = previous;
             return true;
         }
@@ -217,6 +251,7 @@ internal static class PiperVoiceSettings
         voices.SelectionChanged += (_, _) => UpdateActions();
         refresh.Click += (_, _) => operation = LoadAsync();
         close.Click += (_, _) => dialog.Close();
+        cancelDownload.Click += (_, _) => transfer?.Cancel();
         manual.Click += (_, _) => operation = RunAsync(async () =>
         {
             await MainWindow.ShowManualSpeechSettingsAsync(dialog);
@@ -233,9 +268,8 @@ internal static class PiperVoiceSettings
             if (!row.Downloaded && row.CatalogVoice is { } voice)
             {
                 status.Text = string.Format(UiStrings.Get("UiVoiceDownloading"), row.Id);
-                progress.Value = 0;
-                progress.IsVisible = true;
-                model = await PiperVoiceCatalog.InstallAsync(voice, new Progress<double>(value => progress.Value = value), lifetime.Token);
+                await TransferAsync(async token =>
+                    model = await PiperVoiceCatalog.InstallAsync(voice, new Progress<double>(value => progress.Value = value), token));
                 downloaded = PiperVoiceCatalog.ListDownloaded();
                 ShowVoices(row.Id);
             }

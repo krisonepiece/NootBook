@@ -729,13 +729,7 @@ public sealed class NotebookViewModelTests : IDisposable
         Assert.Null(shell.Toast);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(root))
-        {
-            Directory.Delete(root, true);
-        }
-    }
+    public void Dispose() => TestDirectory.Delete(root);
 
     [Fact]
     public async Task Expressions_StatusFilters_UseStableIdentifiers()

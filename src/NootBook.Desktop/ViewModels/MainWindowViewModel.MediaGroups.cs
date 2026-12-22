@@ -61,7 +61,25 @@ public partial class MainWindowViewModel
 
 
 
-  private async Task RefreshShelfProgressAsync() => shelfProgress = await services.Learning.LoadNotebookProgressAsync();
+    /// <summary>Shows the notice about damaged learning data until it can be read again.</summary>
+    [ObservableProperty]
+    public partial bool LearningDataDamaged { get; private set; }
+
+    /// <summary>Loads learning progress for the shelf. Damaged learning data is reported, but never hides the notebooks.</summary>
+    private async Task RefreshShelfProgressAsync()
+    {
+        try
+        {
+            shelfProgress = await services.Learning.LoadNotebookProgressAsync();
+            LearningDataDamaged = false;
+        }
+        catch (Exception exception) when (SqliteLearningStore.IsCorruption(exception))
+        {
+            DesktopDiagnostics.Failure("The private learning data is damaged.", exception);
+            shelfProgress = new Dictionary<Guid, NotebookStudyProgress>();
+            LearningDataDamaged = true;
+        }
+    }
 
     private async Task RefreshGroupCoversAsync() => groupCovers = await services.Library.ListGroupCoversAsync();
 
@@ -114,8 +132,9 @@ public partial class MainWindowViewModel
             NotebookCoverStorage.Remove(path);
     }
 
+    // A version kept after an update stands on its own, so its series does not count the same episode twice.
     private static (MediaKind Kind, Guid Id)? GroupKey(LibraryEntry entry) =>
-        entry.Kind is MediaKind.Series or MediaKind.Course && entry.MediaDetails?.GroupId is { } id ? (entry.Kind.Value, id) : null;
+        entry.SupersededAt is null && entry.Kind is MediaKind.Series or MediaKind.Course && entry.MediaDetails?.GroupId is { } id ? (entry.Kind.Value, id) : null;
 
     private static string MaterialLabel(LibraryEntry entry)
     {
@@ -128,8 +147,14 @@ public partial class MainWindowViewModel
                 $"{label} · {NotebookGroupViewModel.PositionLabel(kind, details)}",
             _ => label,
         };
-        return label;
+        return entry.SupersededAt is { } replaced
+            ? $"{string.Format(UiStrings.Get("UiPreviousVersionDate"), replaced.LocalDateTime.ToString("d", System.Globalization.CultureInfo.CurrentCulture))} · {label}"
+            : label;
     }
+
+    internal static string ShelfTitle(LibraryEntry entry) => entry.SupersededAt is null ? entry.Title : PreviousVersionTitle(entry.Title);
+
+    private static string PreviousVersionTitle(string title) => string.Format(UiStrings.Get("UiPreviousVersionTitle"), title);
 
     private static string WithDuration(string label, LibraryEntry entry) =>
         DurationLabel.For(entry.DurationMs) is { } duration ? $"{label} · {duration}" : label;
@@ -183,7 +208,7 @@ public partial class MainWindowViewModel
                         cards.Add(new(group.Title, group.CoverPath, $"{NotebookKindLabel.For(key.Kind)} · {group.ProgressLabel}", null, group));
                     continue;
                 }
-                cards.Add(new(entry.Title, entry.CoverPath, $"{MaterialLabel(entry)} · {ProgressLabel(entry)}", entry, null)
+                cards.Add(new(ShelfTitle(entry), entry.CoverPath, $"{MaterialLabel(entry)} · {ProgressLabel(entry)}", entry, null)
                     { Duration = DurationLabel.For(entry.DurationMs) });
             }
             if (cards.Count > 0)
