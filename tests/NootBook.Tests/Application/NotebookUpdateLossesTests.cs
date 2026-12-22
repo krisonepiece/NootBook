@@ -12,11 +12,10 @@ public sealed class NotebookUpdateLossesTests
     private static readonly Notebook Pack = new(Guid.NewGuid(), "Bridge", "en", "zh-Hant", [Line], DateTimeOffset.UnixEpoch) { PinCards = [Card] };
 
     [Fact]
-    public void SameContent_AndUntouchedLinesTheAuthorChanged_AreNotLosses()
+    public void SameContent_AndAddedTranslations_AreNotLosses()
     {
         Assert.False(NotebookUpdateLosses.Compare(Pack, Pack with { PinCards = [Card with { SourceIds = [Line.Id] }] }).Any);
-        // The shelf line was never edited, so a different line in the package is the author's correction.
-        Assert.False(NotebookUpdateLosses.Compare(Pack, Pack with { Dialogues = [Line with { Translation = "撐住。" }] }).Any);
+        Assert.False(NotebookUpdateLosses.Compare(Pack with { Dialogues = [Line with { Translation = null }] }, Pack).Any);
         // Realigned subtitles keep the text under a new ID.
         Assert.False(NotebookUpdateLosses.Compare(Pack, Pack with { Dialogues = [Line with { Id = Guid.NewGuid() }] }).Any);
     }
@@ -30,6 +29,20 @@ public sealed class NotebookUpdateLossesTests
             Pack with { Dialogues = [Line.Edit(Line.Start, Line.End, "Hold the lines.", Line.Translation)] }, Pack).Lines);
         Assert.Equal(["守住防線。"], NotebookUpdateLosses.Compare(Pack, Pack with { Dialogues = [Line with { Translation = null }] }).Lines);
         Assert.Equal(["守住防線。"], NotebookUpdateLosses.Compare(Pack, Pack with { Dialogues = [] }).Lines);
+    }
+
+    [Fact]
+    public void AutoSavedEdits_AreLosses_AlthoughTheLineKeepsItsStatus()
+    {
+        Dialogue AutoSaved(TimeSpan end, string original, string translation) =>
+            Line.Edit(Line.Start, end, original, translation) with { AlignmentStatus = Line.AlignmentStatus };
+
+        Assert.Equal(["別退。"], NotebookUpdateLosses.Compare(
+            Pack with { Dialogues = [AutoSaved(Line.End, Line.OriginalText, "別退。")] }, Pack).Lines);
+        Assert.Equal(["Hold the lines."], NotebookUpdateLosses.Compare(
+            Pack with { Dialogues = [AutoSaved(Line.End, "Hold the lines.", "守住防線。")] }, Pack).Lines);
+        Assert.Equal(["守住防線。"], NotebookUpdateLosses.Compare(
+            Pack with { Dialogues = [AutoSaved(Line.End + TimeSpan.FromMilliseconds(200), Line.OriginalText, "守住防線。")] }, Pack).Lines);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using NootBook.Domain.Dialogues;
 using NootBook.Domain.Notebooks;
 
 namespace NootBook.Application.Library;
@@ -9,7 +8,7 @@ namespace NootBook.Application.Library;
 /// </summary>
 /// <param name="MissingCards">Text of cards the other copy does not have.</param>
 /// <param name="ChangedCards">Text of cards whose saved content differs.</param>
-/// <param name="Lines">Edited or translated lines that differ, and lines the other copy does not have.</param>
+/// <param name="Lines">Lines whose text, translation or timing differs, and lines the other copy does not have.</param>
 /// <param name="Explanations">Text of lines whose explanation is absent or whose approved explanation differs.</param>
 /// <param name="Audio">Text of lines and cards that would lose their original audio.</param>
 /// <param name="DetailsDiffer">Whether the title, languages, type or series details differ.</param>
@@ -27,7 +26,6 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
         // Realigned subtitles get new IDs; the same sentence with the same translation has not disappeared.
         var newTexts = replacement.Dialogues.Select(line => (line.OriginalText, line.Translation)).ToHashSet();
         var newOriginals = replacement.Dialogues.Select(line => line.OriginalText).ToHashSet();
-        var manual = shelf.ManualDialogueIds.ToHashSet();
 
         List<string> missingCards = [], changedCards = [], lines = [], explanations = [], audio = [];
         foreach (var card in Cards(shelf))
@@ -50,9 +48,9 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
                 if (line.Translation is null ? !newOriginals.Contains(line.OriginalText) : !newTexts.Contains((line.OriginalText, line.Translation)))
                     lines.Add(line.Translation ?? line.OriginalText);
             }
-            else if ((line.Translation is not null && other.Translation is null) ||
-                ((IsEdited(line) || manual.Contains(line.Id)) && (line.OriginalText, line.Translation, line.Start, line.End) !=
-                    (other.OriginalText, other.Translation, other.Start, other.End)))
+            // Auto-saved edits leave no mark on a line, so any difference may be the user's; a translation the shelf lacks is a gain.
+            else if ((line.OriginalText, line.Start, line.End) != (other.OriginalText, other.Start, other.End) ||
+                (line.Translation is not null && line.Translation != other.Translation))
             {
                 lines.Add(line.OriginalText != other.OriginalText ? line.OriginalText : line.Translation ?? line.OriginalText);
             }
@@ -84,8 +82,4 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
     private static bool SameContent(PinCard first, PinCard second) =>
         first.SourceIds.SequenceEqual(second.SourceIds) &&
         first with { SourceIds = [], Audio = null, SourceFingerprint = null } == second with { SourceIds = [], Audio = null, SourceFingerprint = null };
-
-    // The states a rebuild also preserves: confirmed or corrected by a person, or a translation they accepted.
-    private static bool IsEdited(Dialogue line) => line.AlignmentStatus is AlignmentStatus.Reviewed or
-        AlignmentStatus.AiAligned or AlignmentStatus.AiSupplemented or AlignmentStatus.ImportedTranslation;
 }
