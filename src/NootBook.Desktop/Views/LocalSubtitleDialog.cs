@@ -128,6 +128,7 @@ internal sealed class LocalSubtitleDialog
     {
         retry.IsVisible = false;
         status.Text = null;
+        var downloading = false;
         try
         {
             token.ThrowIfCancellationRequested();
@@ -156,7 +157,9 @@ internal sealed class LocalSubtitleDialog
                     if (!token.IsCancellationRequested && !progress.IsIndeterminate)
                         progress.Value = Math.Clamp(value, 0, 1);
                 });
+                downloading = true;
                 await service.EnsureModelAsync(download, token);
+                downloading = false;
             }
             token.ThrowIfCancellationRequested();
             status.Text = UiStrings.Get("UiSubtitleRecognizing");
@@ -177,7 +180,7 @@ internal sealed class LocalSubtitleDialog
         catch (Exception) when (token.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            status.Text = string.Format(UiStrings.Get("UiSubtitleGenerationFailed"), UiStrings.ErrorDetail(exception));
+            status.Text = string.Format(UiStrings.Get("UiSubtitleGenerationFailed"), FailureReason(exception, downloading));
             DesktopDiagnostics.Failure(status.Text, exception);
             retry.IsVisible = true;
         }
@@ -187,6 +190,15 @@ internal sealed class LocalSubtitleDialog
                 progress.IsVisible = false;
         }
     }
+
+    internal static string FailureReason(Exception exception, bool downloading) => exception switch
+    {
+        LocalSubtitleTranscriber.MissingVisualCppException => UiStrings.Get("UiSubtitleNeedsVisualCpp"),
+        PlatformNotSupportedException => UiStrings.Get("UiSubtitleUnsupported"),
+        _ when downloading => UiStrings.DownloadFailureReason(exception),
+        InvalidDataException => UiStrings.Get("UiSubtitleNoSpeech"),
+        _ => UiStrings.ErrorDetail(exception)
+    };
 
     private void AcceptPreview()
     {
