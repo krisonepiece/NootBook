@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using NootBook.Application.Learning;
 using NootBook.Desktop.ViewModels;
 
@@ -10,12 +9,14 @@ namespace NootBook.Desktop.Views;
 /// <summary>Review card whose steps (listen, reveal, rate) each have one main action and a key.</summary>
 public partial class ReviewView : UserControl
 {
+    private readonly StepFocus focus;
     private StudyLibraryViewModel? watched;
 
     /// <summary>Creates the responsive review surface.</summary>
     public ReviewView()
     {
         InitializeComponent();
+        focus = new StepFocus(this, FocusStep);
         SizeChanged += (_, _) => UpdateRatingColumns();
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
@@ -41,18 +42,22 @@ public partial class ReviewView : UserControl
     // Focus follows the step, so Space and the number keys act on what is on screen.
     private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(StudyLibraryViewModel.AnswerShown) or nameof(StudyLibraryViewModel.ReviewCard)) || watched is null)
-            return;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (watched is null || !IsEffectivelyVisible) return;
-            if (watched.ShowReviewRatings)
-                RatingsGrid.Children.OfType<Button>().ElementAtOrDefault(2)?.Focus();
-            else if (watched.IsReviewListeningStep)
-                ListenButton.Focus();
-            else if (watched.ShowReviewReveal)
-                RevealButton.Focus();
-        }, DispatcherPriority.Background);
+        if (e.PropertyName is nameof(StudyLibraryViewModel.AnswerShown) or nameof(StudyLibraryViewModel.ReviewCard)
+            or nameof(StudyLibraryViewModel.ReviewHeard))
+            focus.MoveToStep();
+        else if (e.PropertyName == nameof(StudyLibraryViewModel.IsBusy) && watched is { IsBusy: false })
+            focus.Restore();
+    }
+
+    private bool FocusStep()
+    {
+        if (watched is null) return true;
+        if (watched.ShowReviewRatings)
+            return RatingsGrid.Children.OfType<Button>().ElementAtOrDefault(2)?.Focus() == true;
+        // Once the line was heard, revealing is the next step, so Space no longer replays it.
+        if (watched.IsReviewListeningStep && !watched.ReviewHeard)
+            return ListenButton.Focus();
+        return !watched.ShowReviewReveal || RevealButton.Focus();
     }
 
     private async void OnShortcut(object? sender, KeyEventArgs e)

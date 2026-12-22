@@ -56,6 +56,10 @@ public sealed class DialogueItemViewModel(Dialogue dialogue, int number)
             : analysis.Explanation
         : UiStrings.Get("UiDialogueNotAnalyzed");
 
+    // List items use this as their accessible name.
+    /// <inheritdoc />
+    public override string ToString() => $"{OriginalText} · {TranslationText}";
+
     /// <summary>Formats a timeline value as <c>hh:mm:ss.fff</c>, the format accepted by the editor.</summary>
     public static string FormatTime(TimeSpan value) => value.ToString(@"hh\:mm\:ss\.fff", System.Globalization.CultureInfo.InvariantCulture);
 }

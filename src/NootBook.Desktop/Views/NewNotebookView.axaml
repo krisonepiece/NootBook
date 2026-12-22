@@ -247,6 +247,11 @@
                             <TextBlock Text="{DynamicResource UiMaterialType}" Classes="fieldLabel" />
                             <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch"
                                       AutomationProperties.Name="{DynamicResource UiMaterialType}">
+                                <ComboBox.Styles>
+                                    <Style Selector="ComboBoxItem" x:CompileBindings="False">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Converter={x:Static services:NotebookKindLabel.Converter}}" />
+                                    </Style>
+                                </ComboBox.Styles>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:CompileBindings="False">
                                         <TextBlock Text="{Binding Converter={x:Static services:NotebookKindLabel.Converter}}" />

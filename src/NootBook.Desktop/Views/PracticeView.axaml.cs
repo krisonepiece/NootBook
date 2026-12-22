@@ -12,6 +12,7 @@ public partial class PracticeView : UserControl
     public PracticeView()
     {
         InitializeComponent();
+        focus = new StepFocus(this, FocusStep);
         // Tunnel so shortcuts are seen before the answer box consumes Ctrl+Enter as a new line.
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) =>
@@ -22,22 +23,30 @@ public partial class PracticeView : UserControl
         };
     }
 
+    private readonly StepFocus focus;
     private StudyLibraryViewModel? watched;
 
-    // The answer box disappears on reveal, so focus moves to the ratings and the 1/2/3 keys keep working;
-    // each new question puts the cursor back in the answer box.
     private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(StudyLibraryViewModel.Session) && watched is { Session: not null, ShowPracticeInput: true })
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (watched?.UseLetterSlots == true) ResponseSlots.FocusInput();
-                else ResponseBox.Focus();
-            }, Avalonia.Threading.DispatcherPriority.Background);
-        if (e.PropertyName == nameof(StudyLibraryViewModel.PracticeAnswerShown) && watched is { PracticeAnswerShown: true, ActiveAnswering: true })
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                Ratings.Children.OfType<Button>().FirstOrDefault(button => button.IsEffectivelyEnabled)?.Focus(),
-                Avalonia.Threading.DispatcherPriority.Background);
+        // The next question is set while the previous answer is still marked as shown, so what to focus is only decided
+        // once both have settled.
+        if (e.PropertyName is nameof(StudyLibraryViewModel.Session) or nameof(StudyLibraryViewModel.PracticeAnswerShown))
+            focus.MoveToStep();
+        else if (e.PropertyName == nameof(StudyLibraryViewModel.IsBusy) && watched is { IsBusy: false })
+            focus.Restore();
+    }
+
+    // The answer box disappears on reveal, so focus moves to the ratings and the 1/2/3 keys keep working;
+    // each new question puts the cursor back in the answer box. Quick flips only have their footer button.
+    private bool FocusStep()
+    {
+        if (watched is not { Session: not null } study) return true;
+        if (study.ShowPracticeInput)
+            return study.UseLetterSlots ? ResponseSlots.FocusInput() : ResponseBox.Focus();
+        if (!study.PracticeAnswerShown) return RevealButton.Focus();
+        return study.ActiveAnswering
+            ? Ratings.Children.OfType<Button>().FirstOrDefault(button => button.IsEffectivelyEnabled)?.Focus() == true
+            : NextButton.Focus();
     }
 
     private async void OnShortcut(object? sender, KeyEventArgs e)
@@ -113,6 +122,8 @@ public partial class PracticeView : UserControl
 
     private async void OnResponseLostFocus(object? sender, RoutedEventArgs e)
     {
+        // Saving disables the buttons; let the one being tabbed to take the focus first, so it can be given back.
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
         if (DataContext is StudyLibraryViewModel { Session: not null, IsBusy: false } model)
             await model.SavePracticeDraftCommand.ExecuteAsync(null);
     }

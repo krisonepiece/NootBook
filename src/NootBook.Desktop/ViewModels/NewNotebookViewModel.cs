@@ -483,4 +483,7 @@ public sealed record NotebookLanguageOption(string? Tag, string? Name)
 {
     /// <summary>Text shown in the language dropdown.</summary>
     public string Label => Name ?? UiStrings.Get("UiCustomNotebookLanguage");
+
+    /// <inheritdoc />
+    public override string ToString() => Label;
 }

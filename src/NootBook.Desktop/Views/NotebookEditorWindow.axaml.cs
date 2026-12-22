@@ -675,7 +675,11 @@ internal sealed partial class NotebookEditorWindow : Window
         public override string ToString() => Label;
     }
 
-    private sealed record SubtitlePreviewRow(TimeSpan Time, string Before, string After, string Result);
+    private sealed record SubtitlePreviewRow(TimeSpan Time, string Before, string After, string Result)
+    {
+        // List items use this as their accessible name.
+        public override string ToString() => $"{Time:hh\\:mm\\:ss} {Before} · {After} · {Result}";
+    }
 
     private sealed record SubtitleSelection(string Path, bool IsOriginal, Guid? SourceId);
 }

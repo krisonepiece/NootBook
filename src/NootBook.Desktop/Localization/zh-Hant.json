@@ -1148,6 +1148,8 @@
     "UiTodayReviewStale": "此卡的複習已變更或暫停。可選「改為自由練習」繼續，不更動排程。",
     "UiPracticePause": "儲存並暫停",
     "UiPracticePaused": "已儲存，下次可繼續這輪學習。",
+    "UiPracticeCardsChanged": "有 {0} 張卡片修改過，會用新的內容出題。",
+    "UiPracticeCardsSkipped": "有 {0} 張卡片已刪除或無法出題，已略過；先前的作答都有保留。",
     "UiPracticeViewed": "僅翻卡",
     "UiRatingAgain": "再練・沒想起來",
     "UiRatingHard": "困難・需要提示",

@@ -150,7 +150,15 @@ internal partial class VideoStudyWindow : Window
         await ChooseVideoAsync(token);
     });
 
-    private async void OnOpenVideoSettings(object? sender, RoutedEventArgs e) => await RunVideoActionAsync(async token =>
+    private async void OnOpenVideoSettings(object? sender, RoutedEventArgs e)
+    {
+        await RunVideoActionAsync(InstallVideoToolsAsync);
+        // Both ways in were disabled while the dialog was open, which dropped the focus to the window.
+        if (!closing && FocusManager?.GetFocusedElement() is null or TopLevel && !OpenVideoSettings.Focus())
+            MoreButton.Focus();
+    }
+
+    private async Task InstallVideoToolsAsync(CancellationToken token)
     {
         await MediaRuntimeView.ShowVideoSettingsAsync(this, runtime);
         token.ThrowIfCancellationRequested();
@@ -161,7 +169,7 @@ internal partial class VideoStudyWindow : Window
         ShowWindowToast(UiStrings.Get("UiVideoMpvInstalled"));
         if (pendingVideo is { } path)
             await OpenVideoAsync(path, token);
-    });
+    }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 

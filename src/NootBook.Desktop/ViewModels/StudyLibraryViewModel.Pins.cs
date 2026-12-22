@@ -221,6 +221,11 @@ public sealed partial class PinRow(StudyResult result) : ObservableObject
     [ObservableProperty]
     public partial bool IsReviewScheduled { get; set; }
 
+    // List items use this as their accessible name.
+    /// <inheritdoc />
+    public override string ToString() => string.IsNullOrWhiteSpace(Result.Entry.Explanation)
+        ? Result.Entry.Text : $"{Result.Entry.Text} · {Result.Entry.Explanation}";
+
     /// <summary>Localized type of the card.</summary>
     public string Kind => Result.Kind;
 
