@@ -171,6 +171,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     [ObservableProperty]
     public partial bool CanReplacePackage { get; private set; }
 
+    /// <summary>Warns that the package is older than the shelf's version; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? PackageOlderWarning { get; private set; }
+
+    /// <summary>What updating the shelf would take out of the current entry; null when nothing would disappear.</summary>
+    [ObservableProperty]
+    public partial string? PackageUpdateNotes { get; private set; }
+
+    /// <summary>Folder that receives imported packages.</summary>
+    internal string ImportRoot { get; init; } = LocalApplicationStorage.GetPath("Imported");
+
     /// <summary>Validates a chosen package before asking the user to import it.</summary>
     public Task PreviewPackageAsync(string path) => RunSafeAsync(async () =>
     {
@@ -181,13 +192,17 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             CancelPackage();
             StatusMessage = UiStrings.Get("UiStudyPackageVerifying");
-            var root = LocalApplicationStorage.GetPath("Imported");
             var entries = await services.Library.ListAsync();
-            var pack = await Task.Run(() => new PinPackReader().OpenAsync(path, root));
+            var pack = await Task.Run(() => new PinPackReader().OpenAsync(path, ImportRoot));
             PendingPackage = pack;
             var matches = entries.Where(e => e.NotebookId == pack.Notebook.NotebookId).ToArray();
             HasPackageConflict = matches.Length > 0;
-            replacementDirectory = matches.Length == 1 ? matches[0].Directory : null;
+            // Versions kept by earlier updates are not candidates while a current one exists.
+            var current = matches.Where(e => e.SupersededAt is null).ToArray();
+            var candidates = current.Length > 0 ? current : matches;
+            replacementDirectory = candidates.Length == 1 ? candidates[0].Directory : null;
+            if (replacementDirectory is not null)
+                (PackageOlderWarning, PackageUpdateNotes) = await DescribeUpdateAsync(replacementDirectory, pack.Notebook);
             CanReplacePackage = replacementDirectory is not null;
             var mode = pack.Manifest.ExportMode == "with-audio" ? UiStrings.Get("UiPackWithAudio") : UiStrings.Get("UiPackTextOnly");
             var cardCount = string.Format(UiStrings.Get("UiPackCardCount"), pack.Notebook.PinCards.Count);
@@ -219,25 +234,15 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             if (replace is not null && busyNotebooks.ContainsKey(replace))
                 throw new IOException("The source notebook is busy. Wait for the operation to finish before updating the shelf.");
+            if (replace is not null)
+            {
+                await UpdateShelfEntryAsync(pack, replace);
+                return;
+            }
+
             var directory = pack.Commit();
             PendingPackage = null;
             PackagePreview = null;
-            if (replace is not null)
-            {
-                try
-                {
-                    await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow));
-                }
-                catch
-                {
-                    Directory.Delete(directory, recursive: true);
-                    throw;
-                }
-
-                await ApplyPackageCoverAsync(pack, directory);
-                await OpenAsync(directory, register: false);
-                return;
-            }
 
             try
             {
@@ -257,12 +262,102 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         }
     });
 
+    private async Task UpdateShelfEntryAsync(StagedPinPack pack, string replace)
+    {
+        var page = CurrentPage;
+        var original = (await services.Library.ListAsync()).FirstOrDefault(entry =>
+            entry.Directory == replace && entry.NotebookId == pack.Notebook.NotebookId) ?? throw new UiException("UiNotebookChanged");
+        var keepPrevious = (await DescribeUpdateAsync(replace, pack.Notebook)).Notes is not null;
+        var directory = pack.Commit();
+        PendingPackage = null;
+        PackagePreview = null;
+        var replaced = false;
+        try
+        {
+            await services.Library.ReplaceAsync(replace, LibraryEntry.For(pack.Notebook, directory, DateTimeOffset.UtcNow), keepPrevious);
+            replaced = true;
+            await OpenAsync(directory, register: false);
+            await ApplyPackageCoverAsync(pack, directory);
+        }
+        catch
+        {
+            if (replaced)
+            {
+                await services.Library.ReplaceAsync(directory, original);
+                CurrentPage = page;
+                await RefreshAsync();
+            }
+            Directory.Delete(directory, recursive: true);
+            throw;
+        }
+        if (keepPrevious)
+            StatusMessage = string.Format(UiStrings.Get("UiPackUpdatedKeptPrevious"), PreviousVersionTitle(original.Title));
+    }
+
+    /// <summary>
+    /// Describes what updating the shelf entry in <paramref name="directory"/> would take away. Notes are null when nothing
+    /// would disappear; otherwise the previous version has to stay on the shelf.
+    /// </summary>
+    private async Task<(string? Older, string? Notes)> DescribeUpdateAsync(string directory, Notebook pack)
+    {
+        Notebook? shelf = null;
+        try
+        {
+            shelf = await Task.Run(() => services.Notebooks.LoadAsync(directory));
+        }
+        catch (Exception exception)
+        {
+            // An update may be the way to repair a damaged notebook, so it stays available.
+            DesktopDiagnostics.Failure("Could not compare the shelf notebook with the study package.", exception);
+        }
+
+        var notes = new List<string>();
+        string? older = null;
+        if (shelf?.NotebookId != pack.NotebookId)
+        {
+            notes.Add(UiStrings.Get("UiPackUpdateUnreadable"));
+        }
+        else
+        {
+            if (pack.Revision < shelf.Revision)
+                older = string.Format(UiStrings.Get("UiPackOlderWarning"), pack.Revision, shelf.Revision);
+            var losses = NotebookUpdateLosses.Compare(shelf, pack);
+            if (losses.Any)
+                notes.Add(UiStrings.Get("UiPackUpdateLosses"));
+            AddLoss("UiPackLossCards", losses.MissingCards);
+            AddLoss("UiPackLossCardContent", losses.ChangedCards);
+            AddLoss("UiPackLossLines", losses.Lines);
+            AddLoss("UiPackLossExplanations", losses.Explanations);
+            AddLoss("UiPackLossAudio", losses.Audio);
+            if (losses.DetailsDiffer)
+                notes.Add(string.Format(UiStrings.Get("UiPackLossDetails"), shelf.Title));
+            if (older is null && !losses.Any)
+                return (null, null);
+        }
+        notes.Add(string.Format(UiStrings.Get("UiPackPreviousKept"), PreviousVersionTitle(shelf?.Title ?? pack.Title)));
+        return (older, string.Join('\n', notes));
+
+        void AddLoss(string key, IReadOnlyList<string> items)
+        {
+            if (items.Count == 0)
+                return;
+            var examples = string.Join(UiStrings.Get("UiPackLossSeparator"), items.Take(3).Select(text =>
+            {
+                text = text.ReplaceLineEndings(" ");
+                return string.Format(UiStrings.Get("UiPackLossExample"), text.Length > 40 ? text[..40] + "…" : text);
+            }));
+            notes.Add(string.Format(UiStrings.Get(key), items.Count, items.Count > 3 ? examples + "…" : examples));
+        }
+    }
+
     [RelayCommand]
     private void CancelPackage()
     {
         PendingPackage?.Dispose();
         PendingPackage = null;
         PackagePreview = null;
+        PackageOlderWarning = null;
+        PackageUpdateNotes = null;
         CanReplacePackage = false;
         HasPackageConflict = false;
         replacementDirectory = null;

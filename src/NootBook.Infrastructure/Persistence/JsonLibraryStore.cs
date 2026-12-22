@@ -14,7 +14,8 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
     /// <inheritdoc />
     public async Task<IReadOnlyList<LibraryEntry>> ListAsync(CancellationToken cancellationToken = default) =>
         (await ReadAsync(cancellationToken))
-            .OrderBy(e => e.Category is null)
+            .OrderBy(e => e.SupersededAt is not null)
+            .ThenBy(e => e.Category is null)
             .ThenBy(e => e.Category, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Directory, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -25,7 +26,10 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
         {
             var previous = entries.FirstOrDefault(e => SameDirectory(e.Directory, entry.Directory));
             return entries.Where(e => !SameDirectory(e.Directory, entry.Directory))
-                .Append(previous?.NotebookId == entry.NotebookId ? entry with { Category = previous.Category, CoverPath = previous.CoverPath } : entry).ToArray();
+                .Append(previous?.NotebookId == entry.NotebookId ? entry with
+                {
+                    Category = previous.Category, CoverPath = previous.CoverPath, SupersededAt = previous.SupersededAt,
+                } : entry).ToArray();
         }, cancellationToken);
 
     /// <inheritdoc />
@@ -65,13 +69,15 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
         }, cancellationToken);
 
     /// <inheritdoc />
-    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, CancellationToken cancellationToken = default) =>
+    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default) =>
         WriteAsync(entries =>
         {
             var previous = entries.FirstOrDefault(e => SameDirectory(e.Directory, previousDirectory) && e.NotebookId == entry.NotebookId)
                 ?? throw new IOException("The notebook on the shelf has changed. Preview the study package again.");
-            return entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory))
-                .Append(entry with { Category = previous.Category, CoverPath = previous.CoverPath }).ToArray();
+            var others = entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory));
+            if (keepPrevious)
+                others = others.Append(previous with { SupersededAt = previous.SupersededAt ?? DateTimeOffset.UtcNow });
+            return others.Append(entry with { Category = previous.Category, CoverPath = previous.CoverPath }).ToArray();
         }, cancellationToken);
 
     /// <inheritdoc />
