@@ -28,7 +28,8 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
             return entries.Where(e => !SameDirectory(e.Directory, entry.Directory))
                 .Append(previous?.NotebookId == entry.NotebookId ? entry with
                 {
-                    Category = previous.Category, CoverPath = previous.CoverPath, SupersededAt = previous.SupersededAt,
+                    Category = previous.Category, CoverPath = previous.CoverPath,
+                    SupersededAt = previous.SupersededAt, RetainedCardIds = previous.RetainedCardIds,
                 } : entry).ToArray();
         }, cancellationToken);
 
@@ -69,16 +70,27 @@ public sealed class JsonLibraryStore(string? path = null) : ILibraryStore
         }, cancellationToken);
 
     /// <inheritdoc />
-    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default) =>
+    public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, IReadOnlyList<Guid>? retainedCards = null,
+        IReadOnlySet<Guid>? cards = null, CancellationToken cancellationToken = default) =>
         WriteAsync(entries =>
         {
             var previous = entries.FirstOrDefault(e => SameDirectory(e.Directory, previousDirectory) && e.NotebookId == entry.NotebookId)
                 ?? throw new IOException("The notebook on the shelf has changed. Preview the study package again.");
-            var others = entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory));
+            var others = entries.Where(e => !SameDirectory(e.Directory, previousDirectory) && !SameDirectory(e.Directory, entry.Directory))
+                .Select(e => cards is not null && e.NotebookId == entry.NotebookId && e.RetainedCardIds is { } retained
+                    ? e with { RetainedCardIds = retained.Where(id => !cards.Contains(id)).ToArray() } : e);
             if (keepPrevious)
-                others = others.Append(previous with { SupersededAt = previous.SupersededAt ?? DateTimeOffset.UtcNow });
+                others = others.Append(previous with
+                {
+                    SupersededAt = previous.SupersededAt ?? DateTimeOffset.UtcNow, RetainedCardIds = retainedCards,
+                });
             return others.Append(entry with { Category = previous.Category, CoverPath = previous.CoverPath }).ToArray();
         }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task UndoReplaceAsync(string directory, IReadOnlyList<LibraryEntry> previous, CancellationToken cancellationToken = default) =>
+        WriteAsync(entries => entries.Where(e => !SameDirectory(e.Directory, directory) &&
+            !previous.Any(item => SameDirectory(item.Directory, e.Directory))).Concat(previous).ToArray(), cancellationToken);
 
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, string>> ListGroupCoversAsync(CancellationToken cancellationToken = default) =>

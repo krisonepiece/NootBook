@@ -21,6 +21,37 @@ public sealed class NotebookUpdateLossesTests
     }
 
     [Fact]
+    public void ContentDiffers_SeesWhatNoListNames()
+    {
+        static bool Differs(Notebook shelf, Notebook pack) => NotebookUpdateLosses.Compare(shelf, pack).ContentDiffers;
+        static AudioClip Clip(string name, long end) => new(name, new string('a', 64), 1000, end, end - 1000);
+        static AnalysisDraft Draft(long end) => new("Why", [])
+        {
+            Cards = [new LearningCard("phrase", "hold", "堅守", "", null, "", 0) { Audio = Clip("a.opus", end) }],
+        };
+        var line = Line with { Audio = Clip("audio/a.opus", 2000), Analysis = Draft(2000) };
+        var pack = Pack with { Dialogues = [line] };
+
+        // Exporting renames files and drops hashes and edit bookkeeping; that is not a difference.
+        Assert.False(Differs(pack with
+        {
+            Revision = 9, OriginalSubtitleFileName = "mine.srt", DeletedDialogueIds = [Guid.NewGuid()], ManualDialogueIds = [Line.Id],
+            Dialogues = [line with { Audio = new AudioClip("clips/b.opus", new string('b', 64), 1000, 2000, 1000) }],
+        }, pack));
+
+        Notebook[] edited =
+        [
+            pack with { Dialogues = [line with { Audio = Clip("audio/a.opus", 2300) }] },
+            pack with { Dialogues = [line with { Analysis = Draft(2300) }] },
+            pack with { Dialogues = [line with { Id = Guid.NewGuid(), End = TimeSpan.FromSeconds(3) }], PinCards = [Card] },
+            pack with { Dialogues = [line with { Translation = null }] },
+            pack with { Dialogues = [line with { AlignmentStatus = AlignmentStatus.Reviewed }] },
+            pack with { PinCards = [] },
+        ];
+        Assert.All(edited, shelf => Assert.True(Differs(shelf, pack)));
+    }
+
+    [Fact]
     public void EditedOrMissingLines_AreLosses()
     {
         var edited = Line.Edit(Line.Start, Line.End, Line.OriginalText, "別退。");

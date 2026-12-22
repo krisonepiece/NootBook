@@ -2,6 +2,7 @@ using NootBook.Application.Learning;
 using NootBook.Application.Library;
 using NootBook.Desktop.Services;
 using NootBook.Desktop.ViewModels;
+using NootBook.Domain.Dialogues;
 using NootBook.Domain.Notebooks;
 using NootBook.Infrastructure.Persistence;
 using NootBook.Package.Sqlite;
@@ -202,6 +203,36 @@ public sealed class PracticeExperienceTests : IDisposable
         await again.ResumePracticeCommand.ExecuteAsync(null);
         Assert.Equal("word 1", again.Session!.Card.Entry.Text);
         Assert.Equal("my draft", again.PracticeResponse);
+    }
+
+    [Fact]
+    public async Task ResumeListening_WhileTheAudioIsOutOfReach_ChangesNothing_ButSkipsCardsThatLostTheirAudio()
+    {
+        using var services = await CreateServicesAsync();
+        var clips = Directory.CreateDirectory(Path.Combine(root, "book", "audio")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(clips, "clip.wav"), [1]);
+        await EditCardsAsync(services, cards => cards.Select(card => card with { Audio = new AudioClip("audio/clip.wav", new string('a', 64), 0, 900, 900) }));
+        var model = await OpenAsync(services);
+        model.RoundSize = 3;
+        model.PracticeMode = model.PracticeModes.Single(m => m.Kind == PracticeKind.Listening);
+        await model.StartPracticeCommand.ExecuteAsync(null);
+        Assert.NotNull(model.Session);
+        model.Leave();
+        var saved = (await services.Learning.LoadPracticeRoundAsync("practice"))!;
+        Directory.Move(clips, clips + "-away");
+
+        var resumed = await OpenAsync(services);
+        await resumed.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Null(resumed.Session);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeAudioUnavailable"), "word 0"), resumed.Status);
+        Assert.Equal(saved.Items, (await services.Learning.LoadPracticeRoundAsync("practice"))!.Items);
+
+        await EditCardsAsync(services, cards => cards.Select((card, i) => i == 0 ? card with { Audio = null } : card));
+        Directory.Move(clips + "-away", clips);
+        var again = await OpenAsync(services);
+        await again.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Equal("word 1", again.Session!.Card.Entry.Text);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeCardsSkipped"), 1), again.Status);
     }
 
     [Fact]

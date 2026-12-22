@@ -95,6 +95,14 @@ public sealed class LearningRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadingADamagedDatabase_NamesTheLearningData()
+    {
+        await File.WriteAllTextAsync(Live, "this is not a database, but it is all the user has");
+        var exception = await Assert.ThrowsAsync<LearningDataCorruptException>(() => new SqliteLearningStore(Live).LoadNotebookProgressAsync());
+        Assert.True(SqliteLearningStore.IsCorruption(exception));
+    }
+
+    [Fact]
     public async Task LockedOrNewerDatabase_IsNeverSetAside()
     {
         var backup = await BackupAsync();
@@ -108,7 +116,7 @@ public sealed class LearningRestoreTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(Live);
         Array.Fill(bytes, (byte)0xA5, 4096, bytes.Length - 4096);
         await File.WriteAllBytesAsync(Live, bytes);
-        await Assert.ThrowsAsync<SqliteException>(() => learning.RestoreAsync(backup));
+        await Assert.ThrowsAnyAsync<SqliteException>(() => learning.RestoreAsync(backup));
         Assert.Empty(Directory.GetFiles(root, "learning.corrupt-*"));
         Assert.Equal(bytes, await File.ReadAllBytesAsync(Live));
     }

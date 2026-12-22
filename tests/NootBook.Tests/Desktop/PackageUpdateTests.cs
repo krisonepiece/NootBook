@@ -34,13 +34,10 @@ public sealed class PackageUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task NothingLost_UpdatesInPlaceWithoutWarning()
+    public async Task SameContent_UpdatesInPlaceWithoutWarning()
     {
         await AddToShelfAsync(original);
-        await shell.PreviewPackageAsync(await PackAsync(original with
-        {
-            Revision = 4, PinCards = [PackCard, new PinCard(Guid.NewGuid(), "at dawn")],
-        }));
+        await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 4 }));
 
         Assert.True(shell.CanReplacePackage);
         Assert.Null(shell.PackageOlderWarning);
@@ -50,6 +47,89 @@ public sealed class PackageUpdateTests : IDisposable
         var entry = Assert.Single(await library.ListAsync());
         Assert.Null(entry.SupersededAt);
         Assert.Equal(4, (await services.Notebooks.LoadAsync(entry.Directory))!.Revision);
+    }
+
+    [Fact]
+    public async Task DifferencesNoListNames_KeepThePreviousVersion()
+    {
+        // The user deleted a card that the package brings back, or the author added one: notebooks do not record which.
+        var before = await AddToShelfAsync(original);
+        await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 4, PinCards = [PackCard, new PinCard(Guid.NewGuid(), "at dawn")] }));
+
+        Assert.StartsWith(UiStrings.Get("UiPackOtherDifferences"), shell.PackageUpdateNotes, StringComparison.Ordinal);
+        await shell.ReplacePackageCommand.ExecuteAsync(null);
+        Assert.Equal(before.Directory, Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is not null).Directory);
+    }
+
+    [Fact]
+    public async Task DeletedCard_StaysGone_AlthoughTheRetainedVersionHasIt()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        var first = await AddToShelfAsync(original with { PinCards = [PackCard, extra] });
+        await UpdateAsync(original with { Revision = 4 });
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+
+        await DeleteCardsAsync();
+        Assert.Equal(["my own card"], await CardsAsync());
+
+        // A later package brings the user's card along, so from then on its version decides.
+        await UpdateAsync(original with { Revision = 9, PinCards = [PackCard, extra] });
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+        await DeleteCardsAsync();
+        Assert.Empty(await CardsAsync());
+
+        // With the later versions off the shelf, the newest one left counts as current again and offers all its cards.
+        foreach (var later in (await library.ListAsync()).Where(entry => entry.Directory != first.Directory))
+            await library.RemoveAsync(later.Directory);
+        Assert.Equal(["my own card", "set sail"], await CardsAsync());
+
+        async Task<string[]> CardsAsync() =>
+            (await new StudyCardCatalog(services.Notebooks).ListAsync(await library.ListAsync())).Select(card => card.Text).Order().ToArray();
+
+        async Task DeleteCardsAsync()
+        {
+            var current = Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is null);
+            var notebook = (await services.Notebooks.LoadAsync(current.Directory))!;
+            await services.Notebooks.SaveAsync(current.Directory, notebook with { PinCards = [], Revision = notebook.Revision + 1 });
+        }
+    }
+
+    [Fact]
+    public async Task FailedSecondUpdate_PutsBackWhatTheRetainedVersionOffers()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        await AddToShelfAsync(original with { PinCards = [PackCard, extra] });
+        await UpdateAsync(original with { Revision = 4 });
+        await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 9, PinCards = [PackCard, extra] }));
+        library.FailListAfterReplace = true;
+
+        await shell.ReplacePackageCommand.ExecuteAsync(null);
+
+        Assert.True(library.Failed);
+        var entries = await library.ListAsync();
+        Assert.Equal(2, entries.Count);
+        Assert.Equal([extra.Id], Assert.Single(entries, entry => entry.SupersededAt is not null).RetainedCardIds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DamagedLearningData_ShowsTheShelf_AndBlocksNoImport(bool replace)
+    {
+        await AddToShelfAsync(original);
+        await File.WriteAllTextAsync(Path.Combine(root, "learning.db"), "this is not a database, but it is all the user has");
+
+        await shell.LoadAsync();
+        Assert.Single(shell.Notebooks);
+        Assert.Equal(UiStrings.Get("UiLearningDataCorrupt"), shell.StatusMessage);
+
+        await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 4 }));
+        Assert.Contains(UiStrings.Get("UiPackPersonalUnreadable"), shell.PackageUpdateNotes, StringComparison.Ordinal);
+        await (replace ? shell.ReplacePackageCommand : shell.ConfirmPackageCommand).ExecuteAsync(null);
+
+        Assert.Equal(2, (await library.ListAsync()).Count);
+        Assert.Equal(replace ? 1 : 0, (await library.ListAsync()).Count(entry => entry.SupersededAt is not null));
+        Assert.IsType<NotebookViewModel>(shell.CurrentPage);
     }
 
     [Fact]
@@ -279,13 +359,17 @@ public sealed class PackageUpdateTests : IDisposable
             return inner.ListAsync(cancellationToken);
         }
 
-        public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default)
+        public Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, IReadOnlyList<Guid>? retainedCards = null,
+            IReadOnlySet<Guid>? cards = null, CancellationToken cancellationToken = default)
         {
             if (FailReplace)
                 throw Fail();
             replaced = true;
-            return inner.ReplaceAsync(previousDirectory, entry, keepPrevious, cancellationToken);
+            return inner.ReplaceAsync(previousDirectory, entry, keepPrevious, retainedCards, cards, cancellationToken);
         }
+
+        public Task UndoReplaceAsync(string directory, IReadOnlyList<LibraryEntry> previous, CancellationToken cancellationToken = default) =>
+            inner.UndoReplaceAsync(directory, previous, cancellationToken);
 
         private IOException Fail()
         {

@@ -31,6 +31,12 @@ public sealed record LibraryEntry(
     /// <remarks>A kept version shares its <see cref="NotebookId"/>, and so its learning records, with the current one.</remarks>
     public DateTimeOffset? SupersededAt { get; init; }
 
+    /// <summary>
+    /// For a superseded version, the cards that no later version contained when it was installed. A card outside this list
+    /// that is missing today was deleted by the user. Null when the version could not be read at the time of the update.
+    /// </summary>
+    public IReadOnlyList<Guid>? RetainedCardIds { get; init; }
+
     /// <summary>Indexes a notebook stored in <paramref name="directory"/>.</summary>
     public static LibraryEntry For(Notebook notebook, string directory, DateTimeOffset openedAt) =>
         new(notebook.NotebookId, notebook.Title, directory, notebook.SourceLanguage, notebook.TargetLanguage, openedAt)
@@ -64,7 +70,17 @@ public interface ILibraryStore
     /// Registers the replacement in one write. The previous library entry is removed, or marked as superseded when
     /// <paramref name="keepPrevious"/> is set.
     /// </summary>
-    Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, CancellationToken cancellationToken = default);
+    /// <param name="previousDirectory">Directory of the entry to replace.</param>
+    /// <param name="entry">The replacement.</param>
+    /// <param name="keepPrevious">Whether the previous version stays on the shelf.</param>
+    /// <param name="retainedCards">Cards only the previous version has; see <see cref="LibraryEntry.RetainedCardIds"/>.</param>
+    /// <param name="cards">Cards of the replacement. Older versions no longer stand in for these.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    Task ReplaceAsync(string previousDirectory, LibraryEntry entry, bool keepPrevious = false, IReadOnlyList<Guid>? retainedCards = null,
+        IReadOnlySet<Guid>? cards = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Undoes a replacement: removes the entry for <paramref name="directory"/> and puts back <paramref name="previous"/>.</summary>
+    Task UndoReplaceAsync(string directory, IReadOnlyList<LibraryEntry> previous, CancellationToken cancellationToken = default);
 
     /// <summary>Local covers of series and courses, keyed by group ID. An episode without its own cover uses its group's.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListGroupCoversAsync(CancellationToken cancellationToken = default);

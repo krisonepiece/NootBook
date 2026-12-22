@@ -61,7 +61,22 @@ public partial class MainWindowViewModel
 
 
 
-  private async Task RefreshShelfProgressAsync() => shelfProgress = await services.Learning.LoadNotebookProgressAsync();
+    /// <summary>Loads learning progress for the shelf. Damaged learning data is reported, but never hides the notebooks.</summary>
+    private async Task RefreshShelfProgressAsync()
+    {
+        try
+        {
+            shelfProgress = await services.Learning.LoadNotebookProgressAsync();
+            if (StatusMessage == UiStrings.Get("UiLearningDataCorrupt"))
+                StatusMessage = null;
+        }
+        catch (Exception exception) when (SqliteLearningStore.IsCorruption(exception))
+        {
+            DesktopDiagnostics.Failure("The private learning data is damaged.", exception);
+            shelfProgress = new Dictionary<Guid, NotebookStudyProgress>();
+            StatusMessage = UiStrings.Get("UiLearningDataCorrupt");
+        }
+    }
 
     private async Task RefreshGroupCoversAsync() => groupCovers = await services.Library.ListGroupCoversAsync();
 

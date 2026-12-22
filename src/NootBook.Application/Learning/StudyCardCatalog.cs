@@ -10,23 +10,28 @@ namespace NootBook.Application.Learning;
 public sealed class StudyCardCatalog(INotebookRepository notebooks)
 {
     /// <summary>
-    /// Lists cards with their source and current notebook revision. A superseded version only adds the cards that no
-    /// newer version of the same notebook has.
+    /// Lists cards with their source and current notebook revision. A superseded version only adds the cards that an
+    /// update took away, not cards the user deleted later.
     /// </summary>
     public async Task<IReadOnlyList<StudyCardEntry>> ListAsync(IEnumerable<LibraryEntry> library,
         CancellationToken cancellationToken = default)
     {
         var cards = new List<StudyCardEntry>();
         var listed = new HashSet<(Guid, Guid)>();
+        var newest = new HashSet<Guid>();
         foreach (var entry in library.DistinctBy(item => item.Directory, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(item => item.SupersededAt is not null).ThenByDescending(item => item.SupersededAt))
         {
+            // The newest version still on the shelf offers all its cards, even when it was superseded by one since removed.
+            var retained = newest.Add(entry.NotebookId) || entry.SupersededAt is null ? null : entry.RetainedCardIds ?? [];
+            if (retained is { Count: 0 })
+                continue;
             cancellationToken.ThrowIfCancellationRequested();
             var notebook = await notebooks.LoadAsync(entry.Directory, cancellationToken);
             if (notebook is not null && notebook.NotebookId == entry.NotebookId)
             {
                 var found = ReadCards(entry, notebook)
-                    .Where(card => entry.SupersededAt is null || !listed.Contains((card.NotebookId, card.ItemId))).ToArray();
+                    .Where(card => retained is null || (retained.Contains(card.ItemId) && !listed.Contains((card.NotebookId, card.ItemId)))).ToArray();
                 cards.AddRange(found);
                 listed.UnionWith(found.Select(card => (card.NotebookId, card.ItemId)));
             }

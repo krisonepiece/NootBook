@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using NootBook.Application.Learning;
 using NootBook.Application.Library;
 using NootBook.Desktop.Services;
+using NootBook.Package.Sqlite;
 
 namespace NootBook.Desktop.ViewModels;
 
@@ -371,7 +372,7 @@ public partial class StudyLibraryViewModel : ViewModelBase, ISpeechPlaybackModel
         }
         catch (Exception ex)
         {
-            Status = UiStrings.Get("UiStudyFailed");
+            Status = ex is LearningDataCorruptException ? UiStrings.ErrorDetail(ex) : UiStrings.Get("UiStudyFailed");
             DesktopDiagnostics.Failure(Status, ex);
         }
         finally { IsBusy = false; }

@@ -361,7 +361,12 @@ public partial class StudyLibraryViewModel
     {
         if (Session is { Question.Kind: PracticeKind.Listening, Card: var card } && !PracticeAnswerShown &&
             (card.AudioFile is not null || (card.CanCutFromMedia && (PracticeAudioCache.Contains(card.Entry) || PracticeAudioCache.ToolsReady))))
+        {
+            // Playing clears the status; what happened to the round's cards still has to be readable.
+            var notice = Status;
             await PlayAsync(card);
+            Status ??= notice;
+        }
     }
 
     private async Task StartPracticeRoundAsync()
@@ -431,7 +436,8 @@ public partial class StudyLibraryViewModel
     /// <summary>
     /// Brings the unanswered part of the round up to date with the notebooks: edited cards are asked with their new content
     /// and cards that can no longer be asked are dropped. Returns a notice when either happened. When a notebook on the shelf
-    /// cannot be read, for example on an unplugged drive, its cards are not gone: nothing is saved and Available is false.
+    /// or the original audio of a listening question cannot be read, for example on an unplugged drive, its cards are not
+    /// gone: nothing is saved and Available is false.
     /// </summary>
     private async Task<(bool Available, string? Notice)> RefreshRoundAsync(PracticeRound current)
     {
@@ -440,11 +446,18 @@ public partial class StudyLibraryViewModel
         var notebook = known is null ? null : await Task.Run(() => services.Notebooks.LoadAsync(known.Entry.Directory));
         if (notebook is null || notebook.NotebookId != current.Items[done].NotebookId || notebook.Revision != known!.Entry.Revision)
             practiceCards = await ReadPracticeCardsAsync(await services.Library.ListAsync());
-        var missing = current.Items.Skip(done).Where(item => FindPracticeCard(item) is null).Select(item => item.NotebookId).ToHashSet();
-        if (missing.Count > 0)
-            foreach (var entry in (await services.Library.ListAsync()).Where(entry => missing.Contains(entry.NotebookId)))
+        var missing = current.Items.Skip(done).Where(item => FindPracticeCard(item) is null).ToArray();
+        if (missing.Length > 0)
+            foreach (var entry in (await services.Library.ListAsync()).Where(entry => missing.Any(item =>
+                         item.NotebookId == entry.NotebookId && (entry.SupersededAt is null || entry.RetainedCardIds?.Contains(item.CardId) == true))))
                 if ((await Task.Run(() => services.Notebooks.LoadAsync(entry.Directory)))?.NotebookId != entry.NotebookId)
                     return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), entry.Title));
+
+        // Saved clips and linked media that exist only by name are out of reach for now; a card without either has lost its audio.
+        var silent = current.Items.Skip(done).Where(item => item.Kind == PracticeKind.Listening).Select(FindPracticeCard)
+            .FirstOrDefault(card => card is { HasAudio: false, Entry: { AudioPath.Length: > 0 } or { MediaPath.Length: > 0 } });
+        if (silent is not null)
+            return (false, string.Format(UiStrings.Get("UiPracticeAudioUnavailable"), silent.Entry.Text));
 
         var (changed, skipped) = (0, 0);
         var updated = current;

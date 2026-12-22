@@ -106,7 +106,12 @@ internal static class UiStrings
     internal static string GetEnglish(string key) => English.GetValueOrDefault(key, key);
 
     internal static string ErrorDetail(Exception exception) =>
-        exception is UiException localized ? localized.LocalizedMessage : exception.Message;
+        exception switch
+        {
+            UiException localized => localized.LocalizedMessage,
+            NootBook.Package.Sqlite.LearningDataCorruptException => Get("UiLearningDataCorrupt"),
+            _ => exception.Message,
+        };
 
     /// <summary>Explains why downloading or installing a tool, model or voice failed.</summary>
     internal static string DownloadFailureReason(Exception exception) => exception switch

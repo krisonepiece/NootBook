@@ -235,8 +235,9 @@ public sealed partial class SqliteLearningStore
         return read == 0 || header.AsSpan(0, read).SequenceEqual("SQLite format 3\0"u8);
     }
 
+    /// <summary>Whether a failed call to this store means that the private learning database is damaged.</summary>
     // SQLITE_CORRUPT and SQLITE_NOTADB.
-    private static bool IsCorruption(SqliteException exception) => exception.SqliteErrorCode is 11 or 26;
+    public static bool IsCorruption(Exception exception) => exception is SqliteException { SqliteErrorCode: 11 or 26 };
 
     private async Task RestoreTablesAsync(string file, int version, CancellationToken token)
     {
