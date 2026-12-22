@@ -294,6 +294,14 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             StatusMessage = string.Format(UiStrings.Get("UiPackUpdatedKeptPrevious"), PreviousVersionTitle(original.Title));
     }
 
+    /// <summary>The lines and cards of a notebook that have a private note, pin or practice mark.</summary>
+    private async Task<HashSet<Guid>> LoadPersonalIdsAsync(Guid notebookId) =>
+    [
+        .. (await services.Learning.LoadAsync(notebookId)).Keys,
+        .. (await services.Learning.LoadMyPinsAsync([notebookId])).Select(pin => pin.CardId),
+        .. (await services.Learning.LoadDifficultDialoguesAsync(notebookId)).Select(line => line.DialogueId),
+    ];
+
     /// <summary>
     /// Describes what updating the shelf entry in <paramref name="directory"/> would take away. Notes are null when nothing
     /// would disappear; otherwise the previous version has to stay on the shelf.
@@ -321,7 +329,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             if (pack.Revision < shelf.Revision)
                 older = string.Format(UiStrings.Get("UiPackOlderWarning"), pack.Revision, shelf.Revision);
-            var losses = NotebookUpdateLosses.Compare(shelf, pack);
+            var losses = NotebookUpdateLosses.Compare(shelf, pack, await LoadPersonalIdsAsync(shelf.NotebookId));
             if (losses.Any)
                 notes.Add(UiStrings.Get("UiPackUpdateLosses"));
             AddLoss("UiPackLossCards", losses.MissingCards);
@@ -329,6 +337,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
             AddLoss("UiPackLossLines", losses.Lines);
             AddLoss("UiPackLossExplanations", losses.Explanations);
             AddLoss("UiPackLossAudio", losses.Audio);
+            AddLoss("UiPackLossPersonal", losses.PersonalRecords);
             if (losses.DetailsDiffer)
                 notes.Add(string.Format(UiStrings.Get("UiPackLossDetails"), shelf.Title));
             if (older is null && !losses.Any)
@@ -723,7 +732,8 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
     public Task CreateThemedFolderAsync(LibraryFolder folder, string title) => RunSafeAsync(async () =>
     {
         var selections = new List<NotebookSelection>();
-        foreach (var entry in folder.Notebooks)
+        // A version kept after an update repeats the lines and cards of the current one.
+        foreach (var entry in folder.Notebooks.Where(item => item.SupersededAt is null))
         {
             var snapshot = await services.Notebooks.LoadAsync(entry.Directory) ?? throw new FileNotFoundException(entry.Title);
             if (snapshot.NotebookId != entry.NotebookId)
@@ -916,7 +926,7 @@ public partial class MainWindowViewModel(AppServices services) : ViewModelBase
         {
             var writer = new PinPackWriter();
             var exported = 0;
-            foreach (var entry in folder.Notebooks)
+            foreach (var entry in folder.Notebooks.Where(item => item.SupersededAt is null))
             {
                 var snapshot = await services.Notebooks.LoadAsync(entry.Directory) ?? throw new FileNotFoundException(entry.Title);
                 if (snapshot.NotebookId != entry.NotebookId)

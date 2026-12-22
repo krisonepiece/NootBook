@@ -1,3 +1,4 @@
+using NootBook.Domain.Dialogues;
 using NootBook.Domain.Notebooks;
 
 namespace NootBook.Application.Library;
@@ -9,17 +10,23 @@ namespace NootBook.Application.Library;
 /// <param name="MissingCards">Text of cards the other copy does not have.</param>
 /// <param name="ChangedCards">Text of cards whose saved content differs.</param>
 /// <param name="Lines">Lines whose text, translation or timing differs, and lines the other copy does not have.</param>
-/// <param name="Explanations">Text of lines whose explanation is absent or whose approved explanation differs.</param>
+/// <param name="Explanations">Text of lines whose explanation is absent or differs.</param>
 /// <param name="Audio">Text of lines and cards that would lose their original audio.</param>
 /// <param name="DetailsDiffer">Whether the title, languages, type or series details differ.</param>
 public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IReadOnlyList<string> ChangedCards,
     IReadOnlyList<string> Lines, IReadOnlyList<string> Explanations, IReadOnlyList<string> Audio, bool DetailsDiffer)
 {
-    /// <summary>Whether anything on the shelf would disappear.</summary>
-    public bool Any => DetailsDiffer || MissingCards.Count + ChangedCards.Count + Lines.Count + Explanations.Count + Audio.Count > 0;
+    /// <summary>Lines with a private note, pin or practice mark whose ID the other copy does not have, so the record would match no line.</summary>
+    public IReadOnlyList<string> PersonalRecords { get; init; } = [];
 
-    /// <summary>Lists what <paramref name="shelf"/> has and <paramref name="replacement"/> lacks.</summary>
-    public static NotebookUpdateLosses Compare(Notebook shelf, Notebook replacement)
+    /// <summary>Whether anything on the shelf would disappear.</summary>
+    public bool Any => DetailsDiffer || PersonalRecords.Count + MissingCards.Count + ChangedCards.Count + Lines.Count + Explanations.Count + Audio.Count > 0;
+
+    /// <summary>
+    /// Lists what <paramref name="shelf"/> has and <paramref name="replacement"/> lacks. <paramref name="personalIds"/> are
+    /// the items of this notebook that private learning records refer to.
+    /// </summary>
+    public static NotebookUpdateLosses Compare(Notebook shelf, Notebook replacement, IReadOnlySet<Guid>? personalIds = null)
     {
         var newCards = Cards(replacement).ToDictionary(card => card.Id);
         var newLines = replacement.Dialogues.ToDictionary(line => line.Id);
@@ -57,7 +64,7 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
 
             var approved = shelf.FinalExplanations.GetValueOrDefault(line.Id);
             if ((approved is not null && approved != replacement.FinalExplanations.GetValueOrDefault(line.Id)) ||
-                (line.Analysis is not null && other?.Analysis is null))
+                (line.Analysis is not null && !SameAnalysis(line.Analysis, other?.Analysis)))
                 explanations.Add(line.OriginalText);
             if (line.Audio is not null && other?.Audio is null)
                 audio.Add(line.OriginalText);
@@ -65,7 +72,11 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
 
         return new(missingCards, changedCards, lines, explanations, audio,
             (shelf.Title, shelf.SourceLanguage, shelf.TargetLanguage, shelf.Kind, shelf.MediaDetails) !=
-            (replacement.Title, replacement.SourceLanguage, replacement.TargetLanguage, replacement.Kind, replacement.MediaDetails));
+            (replacement.Title, replacement.SourceLanguage, replacement.TargetLanguage, replacement.Kind, replacement.MediaDetails))
+        {
+            PersonalRecords = personalIds is null ? [] : shelf.Dialogues
+                .Where(line => personalIds.Contains(line.Id) && !newLines.ContainsKey(line.Id)).Select(line => line.OriginalText).ToArray(),
+        };
     }
 
     // Adopted expressions are shown as cards until they are saved as one.
@@ -78,6 +89,9 @@ public sealed record NotebookUpdateLosses(IReadOnlyList<string> MissingCards, IR
                 DictionaryForm = expression.DictionaryForm, Meaning = expression.Meaning, SourceIds = [expression.DialogueId],
             }));
     }
+
+    private static bool SameAnalysis(AnalysisDraft first, AnalysisDraft? second) =>
+        second is not null && first.Explanation == second.Explanation && first.Expressions.SequenceEqual(second.Expressions);
 
     private static bool SameContent(PinCard first, PinCard second) =>
         first.SourceIds.SequenceEqual(second.SourceIds) &&

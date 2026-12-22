@@ -46,6 +46,20 @@ public sealed class NotebookUpdateLossesTests
     }
 
     [Fact]
+    public void RetimedLinesWithPersonalRecords_AndDifferentAnalyses_AreLosses()
+    {
+        var retimed = Pack with { PinCards = [], Dialogues = [Line with { Id = Guid.NewGuid() }] };
+        var shelf = Pack with { PinCards = [] };
+        Assert.False(NotebookUpdateLosses.Compare(shelf, retimed, new HashSet<Guid> { Guid.NewGuid() }).Any);
+        Assert.Equal([Line.OriginalText], NotebookUpdateLosses.Compare(shelf, retimed, new HashSet<Guid> { Line.Id }).PersonalRecords);
+        Assert.False(NotebookUpdateLosses.Compare(shelf, shelf, new HashSet<Guid> { Line.Id }).Any);
+
+        Notebook Analysed(string text) => shelf with { Dialogues = [Line with { Analysis = new AnalysisDraft(text, ["hold"]) }] };
+        Assert.Equal([Line.OriginalText], NotebookUpdateLosses.Compare(Analysed("Mine"), Analysed("Theirs")).Explanations);
+        Assert.False(NotebookUpdateLosses.Compare(Analysed("Mine"), Analysed("Mine")).Any);
+    }
+
+    [Fact]
     public void CardsExpressionsExplanationsAudioAndDetails_AreCompared()
     {
         var clip = new AudioClip("audio/a.opus", new string('a', 64), 0, 1000, 1000);

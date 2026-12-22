@@ -184,6 +184,27 @@ public sealed class PracticeExperienceTests : IDisposable
     }
 
     [Fact]
+    public async Task Resume_WhileTheNotebookIsUnavailable_ChangesNothing()
+    {
+        using var services = await CreateServicesAsync();
+        await LeaveSecondQuestionAsync(services, reveal: false);
+        var entry = Assert.Single(await services.Library.ListAsync());
+        var away = entry.Directory + "-away";
+        Directory.Move(entry.Directory, away);
+
+        var resumed = await OpenAsync(services);
+        await resumed.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Null(resumed.Session);
+        Assert.Equal(string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), entry.Title), resumed.Status);
+
+        Directory.Move(away, entry.Directory);
+        var again = await OpenAsync(services);
+        await again.ResumePracticeCommand.ExecuteAsync(null);
+        Assert.Equal("word 1", again.Session!.Card.Entry.Text);
+        Assert.Equal("my draft", again.PracticeResponse);
+    }
+
+    [Fact]
     public async Task Resume_WithEveryRemainingCardDeleted_ShowsTheRecordedResult()
     {
         using var services = await CreateServicesAsync();

@@ -26,7 +26,9 @@ public sealed class VoiceInstallTests : IAsyncDisposable
     [InlineData("wrong", typeof(InvalidDataException))]
     public async Task FailedDownloadReportsTheCauseAndLeavesNothing(string fault, Type expected)
     {
-        var install = PiperVoiceCatalog.InstallAsync(Voice(fault), null, CancellationToken.None, root.FullName, TimeSpan.FromMilliseconds(300));
+        var install = PiperVoiceCatalog.InstallAsync(Voice(fault), null, CancellationToken.None, root.FullName,
+            // Only the stall may run into the limit; on a busy machine a short one would hide the other causes.
+            fault == "stall" ? TimeSpan.FromMilliseconds(300) : null);
 
         await Assert.ThrowsAsync(expected, () => install.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Empty(Entries());

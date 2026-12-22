@@ -430,15 +430,21 @@ public partial class StudyLibraryViewModel
 
     /// <summary>
     /// Brings the unanswered part of the round up to date with the notebooks: edited cards are asked with their new content
-    /// and cards that can no longer be asked are dropped. Returns a notice when either happened.
+    /// and cards that can no longer be asked are dropped. Returns a notice when either happened. When a notebook on the shelf
+    /// cannot be read, for example on an unplugged drive, its cards are not gone: nothing is saved and Available is false.
     /// </summary>
-    private async Task<string?> RefreshRoundAsync(PracticeRound current)
+    private async Task<(bool Available, string? Notice)> RefreshRoundAsync(PracticeRound current)
     {
         var done = current.Attempts.Length;
         var known = FindPracticeCard(current.Items[done]);
         var notebook = known is null ? null : await Task.Run(() => services.Notebooks.LoadAsync(known.Entry.Directory));
         if (notebook is null || notebook.NotebookId != current.Items[done].NotebookId || notebook.Revision != known!.Entry.Revision)
             practiceCards = await ReadPracticeCardsAsync(await services.Library.ListAsync());
+        var missing = current.Items.Skip(done).Where(item => FindPracticeCard(item) is null).Select(item => item.NotebookId).ToHashSet();
+        if (missing.Count > 0)
+            foreach (var entry in (await services.Library.ListAsync()).Where(entry => missing.Contains(entry.NotebookId)))
+                if ((await Task.Run(() => services.Notebooks.LoadAsync(entry.Directory)))?.NotebookId != entry.NotebookId)
+                    return (false, string.Format(UiStrings.Get("UiPracticeNotebookUnavailable"), entry.Title));
 
         var (changed, skipped) = (0, 0);
         var updated = current;
@@ -470,19 +476,19 @@ public partial class StudyLibraryViewModel
             await services.Learning.SavePracticeRoundAsync(PracticeSlot, updated);
             round = resumableRound = updated;
         }
-        return changed + skipped == 0 ? null : string.Join(" ", new[]
+        return (true, changed + skipped == 0 ? null : string.Join(" ", new[]
         {
             changed > 0 ? string.Format(UiStrings.Get("UiPracticeCardsChanged"), changed) : null,
             skipped > 0 ? string.Format(UiStrings.Get("UiPracticeCardsSkipped"), skipped) : null,
-        }.OfType<string>());
+        }.OfType<string>()));
     }
 
     private async Task ShowPracticeItemAsync()
     {
         if (round is null) return;
-        var notice = round.Complete ? null : await RefreshRoundAsync(round);
+        var (available, notice) = round.Complete ? (true, null) : await RefreshRoundAsync(round);
         if (!active || round is null) return;
-        if (round.Items.Length == 0)
+        if (!available || round.Items.Length == 0)
         {
             ClearPracticeQuestion();
             NotifyPractice();

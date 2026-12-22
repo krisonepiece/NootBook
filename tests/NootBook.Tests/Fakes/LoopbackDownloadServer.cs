@@ -9,7 +9,7 @@ namespace NootBook.Tests.Fakes;
 internal sealed class LoopbackDownloadServer : IAsyncDisposable
 {
     internal static readonly TimeSpan SlowDelay = TimeSpan.FromMilliseconds(250);
-    internal const int SlowChunks = 8;
+    internal const int SlowChunks = 24;
 
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stop = new();

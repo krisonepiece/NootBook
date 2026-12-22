@@ -193,6 +193,36 @@ public sealed class PackageUpdateTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.Combine(root, "Imported")));
     }
 
+    [Fact]
+    public async Task NoteOnALineThePackRetimed_KeepsThePreviousVersion()
+    {
+        var shelf = original with { PinCards = [] };
+        await AddToShelfAsync(shelf);
+        await services.Learning.SaveAsync(shelf.NotebookId, Line.Id, new LearningNote(false, "my note"));
+
+        await shell.PreviewPackageAsync(await PackAsync(shelf with { Revision = 4, Dialogues = [Line with { Id = Guid.NewGuid() }] }));
+
+        Assert.Contains(string.Format(UiStrings.Get("UiPackLossPersonal"), 1, "「We set sail at dawn.」"), shell.PackageUpdateNotes, StringComparison.Ordinal);
+        await shell.ReplacePackageCommand.ExecuteAsync(null);
+        Assert.Single(await library.ListAsync(), entry => entry.SupersededAt is not null);
+    }
+
+    [Fact]
+    public async Task CategoryExport_LeavesOutTheRetainedVersion()
+    {
+        var extra = new PinCard(Guid.NewGuid(), "my own card");
+        await AddToShelfAsync(original with { PinCards = [PackCard, extra] }, "Stories");
+        await UpdateAsync(original with { Revision = 4 });
+        var zip = Path.Combine(root, "stories.zip");
+        var folder = new LibraryFolder("Stories", "Stories", (await library.ListAsync()).ToArray());
+        Assert.Equal(2, folder.Notebooks.Count);
+
+        await shell.ExportFolderAsync(folder, zip);
+
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+        Assert.Single(archive.Entries);
+    }
+
     private async Task UpdateAsync(Notebook packed)
     {
         await shell.PreviewPackageAsync(await PackAsync(packed));
