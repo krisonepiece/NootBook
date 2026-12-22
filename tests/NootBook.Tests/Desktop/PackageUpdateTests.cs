@@ -246,7 +246,7 @@ public sealed class PackageUpdateTests : IDisposable
 
         await shell.LoadAsync();
         Assert.Single(shell.Notebooks);
-        Assert.Equal(UiStrings.Get("UiLearningDataCorrupt"), shell.StatusMessage);
+        Assert.True(shell.LearningDataDamaged);
 
         await shell.PreviewPackageAsync(await PackAsync(original with { Revision = 4 }));
         Assert.Contains(UiStrings.Get("UiPackPersonalUnreadable"), shell.PackageUpdateNotes, StringComparison.Ordinal);
@@ -255,6 +255,11 @@ public sealed class PackageUpdateTests : IDisposable
         Assert.Equal(2, (await library.ListAsync()).Count);
         Assert.Equal(replace ? 1 : 0, (await library.ListAsync()).Count(entry => entry.SupersededAt is not null));
         Assert.IsType<NotebookViewModel>(shell.CurrentPage);
+
+        Assert.True(shell.LearningDataDamaged);
+        File.Delete(Path.Combine(root, "learning.db"));
+        await shell.LoadAsync();
+        Assert.False(shell.LearningDataDamaged);
     }
 
     [Fact]

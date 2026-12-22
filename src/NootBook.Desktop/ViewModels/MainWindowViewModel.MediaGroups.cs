@@ -61,20 +61,23 @@ public partial class MainWindowViewModel
 
 
 
+    /// <summary>Shows the notice about damaged learning data until it can be read again.</summary>
+    [ObservableProperty]
+    public partial bool LearningDataDamaged { get; private set; }
+
     /// <summary>Loads learning progress for the shelf. Damaged learning data is reported, but never hides the notebooks.</summary>
     private async Task RefreshShelfProgressAsync()
     {
         try
         {
             shelfProgress = await services.Learning.LoadNotebookProgressAsync();
-            if (StatusMessage == UiStrings.Get("UiLearningDataCorrupt"))
-                StatusMessage = null;
+            LearningDataDamaged = false;
         }
         catch (Exception exception) when (SqliteLearningStore.IsCorruption(exception))
         {
             DesktopDiagnostics.Failure("The private learning data is damaged.", exception);
             shelfProgress = new Dictionary<Guid, NotebookStudyProgress>();
-            StatusMessage = UiStrings.Get("UiLearningDataCorrupt");
+            LearningDataDamaged = true;
         }
     }
 
